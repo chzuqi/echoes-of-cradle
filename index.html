@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>星轨回响：母星远征号 · 可玩原型</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app-shell">
+    <!-- Left desktop helper card -->
+    <aside class="side-panel left-panel">
+      <div class="brand">
+        <div class="badge">PLAYABLE PROTOTYPE · v0.1</div>
+        <h1>星轨回响</h1>
+        <p class="subtitle">母星远征号 · 2D 即时拼接肉鸽</p>
+      </div>
+      <div class="guide-box">
+        <h3>核心玩法速览</h3>
+        <ul>
+          <li><strong>大船体布局 + 自动走廊</strong>：38 格星舰大甲板配 <strong>2×2 中央舰桥核心</strong>，把功能舱直接拖进船内，未占格自动成为船员通行走廊！</li>
+          <li><strong>自由拖拽重组 + n+n 并舱</strong>：船内舱室可随时拖动移位/换位或拖出收回；相同舱室紧贴自动打通变身<strong>双联/重型大舱</strong>，1 人全额超频！</li>
+          <li><strong>即时跑动 + 子弹时间</strong>：战斗中<strong>按住船员划线拖拽</strong>（自动进入 0.25x 慢动作），派他们去操炮超频、回盾或灭火！</li>
+          <li><strong>一舰战群敌 × 波次清屏</strong>：每场遭遇战迎战 3 波蜂群机队/自爆蜂/炮艇，激光按方位多目标扫射、追踪导弹范围爆炸、近防炮半空点射防空！</li>
+          <li><strong>关底旗舰结构拆翼</strong>：第 3 波旗舰与终极 Boss 进场时，点击任意敌舱 <strong>🎯 集火</strong>，炸断咽喉格直接让外翼解体飘走！</li>
+          <li><strong>三域远征揭秘</strong>：母星启航 → 残骸带 → 霓虹星云 → <strong>Final Zone 静默之眼</strong>。</li>
+        </ul>
+      </div>
+      <div class="log-box">
+        <div class="log-title">📡 舰内实时通讯频道</div>
+        <div id="comm-log" class="comm-log"></div>
+      </div>
+    </aside>
+
+    <!-- Main 9:16 mobile game container -->
+    <main id="game-frame">
+      <header id="top-hud">
+        <div class="hud-left">
+          <span id="hud-zone" class="pill zone-pill">🌍 母星轨道港</span>
+          <span id="hud-clues" class="pill clue-pill" title="收集真相碎片以解锁 Final Zone 隐藏真相">🧩 0/3</span>
+        </div>
+        <div class="hud-right">
+          <span id="hud-scrap" class="pill scrap-pill">🔩 60</span>
+          <span id="hud-fuel" class="pill fuel-pill">⛽ 8</span>
+          <button id="btn-mute" class="icon-btn" title="音效开关">🔊</button>
+        </div>
+      </header>
+
+      <div id="canvas-wrap">
+        <canvas id="game-canvas"></canvas>
+
+        <!-- Dynamic overlay panels (Title / Map / Event / Shop / Victory / GameOver) -->
+        <div id="overlay-layer" class="hidden"></div>
+      </div>
+
+      <!-- Bottom context bar (switches between Dock Builder & Battle Crew Bar) -->
+      <footer id="bottom-bar"></footer>
+    </main>
+
+    <!-- Right desktop quick status / banter trigger -->
+    <aside class="side-panel right-panel">
+      <div class="guide-box">
+        <h3>船员档案</h3>
+        <div id="crew-roster" class="crew-roster"></div>
+      </div>
+      <div class="guide-box">
+        <h3>快捷调试 / 试玩控制</h3>
+        <div class="quick-actions">
+          <button id="btn-restart" class="side-btn">🔄 重开远征</button>
+          <button id="btn-skip-boss" class="side-btn secondary">👁️ 直达 Final Zone 体验 Boss</button>
+          <button id="btn-add-scrap" class="side-btn secondary">🔩 +80 废料（爽拼测试）</button>
+        </div>
+        <p class="tiny-hint">提示：按住任意船员往目标舱室拖拽即可派人，拖拽时自动 0.25x 慢动作。也可先点船员再点舱室。</p>
+      </div>
+    </aside>
+  </div>
+
+  <script src="src/data.js"></script>
+  <script src="src/audio.js"></script>
+  <script src="src/ship.js"></script>
+  <script src="src/game.js"></script>
+</body>
+</html>
