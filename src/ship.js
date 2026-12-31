@@ -22,6 +22,7 @@ window.ShipModel = (() => {
       this.groupMap = new Map(); // key "x,y" -> group
       this.shield = 0;
       this.maxShield = 0;
+      this.bonusShieldPerMerge = 0;
       this.coreKey = null;
 
       // 若定义了大格子船体蓝图，未安装功能舱的内部格子自动为走廊！
@@ -239,7 +240,11 @@ window.ShipModel = (() => {
 
     recomputeMaxShield() {
       let total = 0;
+      let mergedCount = 0;
       for (const g of this.groups) {
+        if (g.type !== 'core' && g.size >= 2) {
+          mergedCount++;
+        }
         if (g.type === 'shield') {
           const activeCount = g.cells.filter((c) => !c.destroyed && !c.offline).length;
           if (activeCount > 0) {
@@ -248,6 +253,9 @@ window.ShipModel = (() => {
             total += Math.round(ROOM_TYPES.shield.shieldCap * mult);
           }
         }
+      }
+      if (this.bonusShieldPerMerge > 0) {
+        total += mergedCount * this.bonusShieldPerMerge;
       }
       this.maxShield = total;
       if (this.shield > this.maxShield) this.shield = this.maxShield;

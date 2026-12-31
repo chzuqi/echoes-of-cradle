@@ -109,6 +109,28 @@ body {
   color: #fff;
 }
 
+.log-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.mini-pill-btn {
+  border: 1px solid rgba(56, 232, 255, 0.38);
+  background: rgba(56, 232, 255, 0.14);
+  color: #7ceeff;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 99px;
+  cursor: pointer;
+}
+
+.mini-pill-btn:hover {
+  background: rgba(56, 232, 255, 0.28);
+}
+
 .log-box {
   flex: 1;
   display: flex;
@@ -341,10 +363,57 @@ body {
   margin-bottom: 10px;
 }
 
+.zone-progress {
+  display: flex;
+  gap: 5px;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+
+.zone-step {
+  flex: 1;
+  text-align: center;
+  font-size: 10px;
+  padding: 3px 4px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #7f97ba;
+  white-space: nowrap;
+}
+
+.zone-step.done {
+  color: #42f59b;
+  border-color: rgba(66, 245, 155, 0.35);
+  background: rgba(66, 245, 155, 0.1);
+}
+
+.zone-step.active {
+  color: #fff;
+  font-weight: 700;
+  border-color: var(--accent-cyan);
+  background: rgba(56, 232, 255, 0.18);
+}
+
+.map-stage {
+  position: relative;
+}
+
+.map-lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+}
+
 .map-layers {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column-reverse;
-  gap: 12px;
+  gap: 14px;
   padding: 8px 4px;
 }
 
@@ -565,22 +634,35 @@ body {
   color: var(--text-dim);
 }
 
-/* Right panel crew roster */
-.crew-roster {
+/* Right panel crew roster & relics */
+.crew-box {
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
 }
+
+.crew-roster {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding-right: 3px;
+}
+
+.crew-roster::-webkit-scrollbar { width: 4px; }
+.crew-roster::-webkit-scrollbar-thumb { background: rgba(56, 232, 255, 0.3); border-radius: 4px; }
 
 .roster-item {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 7px 8px;
+  padding: 6px 8px;
   border-radius: 10px;
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid rgba(255, 255, 255, 0.08);
-  font-size: 12px;
+  font-size: 11.5px;
 }
 
 .roster-avatar {
@@ -594,9 +676,36 @@ body {
   flex-shrink: 0;
 }
 
+.roster-perk {
+  font-size: 10.5px;
+  font-weight: 700;
+  margin-top: 1px;
+}
+
 .roster-desc {
-  font-size: 11px;
+  font-size: 10.5px;
   color: var(--text-dim);
+}
+
+.relic-tray {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  max-height: 82px;
+  overflow-y: auto;
+}
+
+.relic-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 7px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 190, 59, 0.45);
+  color: #f4f8ff;
 }
 
 .quick-actions {
@@ -613,12 +722,94 @@ body {
   padding: 8px 10px;
 }
 
+.side-btn.highlight {
+  background: linear-gradient(135deg, #ffbe3b, #ff7847);
+  border: none;
+  color: #180c00;
+  box-shadow: 0 4px 14px rgba(255, 155, 66, 0.35);
+}
+
+.side-btn.highlight:hover { filter: brightness(1.08); }
+
 .side-btn.secondary {
   background: rgba(255, 255, 255, 0.06);
   border-color: rgba(255, 255, 255, 0.18);
 }
 
 .side-btn:hover { background: rgba(56, 232, 255, 0.28); }
+.side-btn.highlight:hover { background: linear-gradient(135deg, #ffd166, #ff8a47); }
+
+/* Post-Battle Roguelike 3-Pick Draft Cards */
+.draft-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.draft-card {
+  width: 100%;
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(90, 180, 255, 0.34);
+  background: rgba(255, 255, 255, 0.055);
+  color: #eef6ff;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+.draft-card:hover {
+  transform: translateY(-1px);
+  border-color: var(--accent-cyan);
+  background: rgba(56, 232, 255, 0.16);
+}
+
+.draft-card.synergy {
+  border-color: rgba(255, 190, 59, 0.65);
+  background: rgba(255, 190, 59, 0.1);
+}
+
+.draft-card .d-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.draft-card .d-icon {
+  font-size: 24px;
+  flex-shrink: 0;
+}
+
+.draft-card .d-name {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #fff;
+}
+
+.draft-card .d-tag {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 99px;
+  margin-left: 5px;
+  background: rgba(56, 232, 255, 0.16);
+  color: #7ceeff;
+}
+
+.draft-card .d-synergy {
+  font-size: 11px;
+  font-weight: 700;
+  color: #ffd166;
+  margin-top: 2px;
+}
+
+.draft-card .d-desc {
+  font-size: 11.5px;
+  color: #a9c3e6;
+  line-height: 1.45;
+  margin-top: 6px;
+}
 
 .tiny-hint {
   margin-top: 8px;

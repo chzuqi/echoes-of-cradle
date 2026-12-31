@@ -80,6 +80,28 @@ window.SFX = (() => {
     wave() {
       tone('sawtooth', 260, 520, 0.14, 0.05);
       setTimeout(() => tone('sawtooth', 390, 780, 0.18, 0.055), 95);
+    },
+    railgun() {
+      tone('sawtooth', 980, 75, 0.28, 0.1);
+      setTimeout(() => tone('square', 220, 48, 0.22, 0.07), 35);
+    },
+    tesla() {
+      tone('square', 1350, 420, 0.09, 0.055);
+      setTimeout(() => tone('sawtooth', 1620, 580, 0.08, 0.045), 45);
+    },
+    flak() {
+      tone('sawtooth', 220, 62, 0.14, 0.085);
+    },
+    drone() {
+      tone('sine', 420, 860, 0.11, 0.045);
+    },
+    coin() {
+      tone('sine', 880, 1320, 0.075, 0.04);
+    },
+    relic() {
+      tone('sine', 523, 659, 0.11, 0.07);
+      setTimeout(() => tone('sine', 659, 784, 0.12, 0.07), 90);
+      setTimeout(() => tone('sine', 784, 1046, 0.2, 0.08), 180);
     }
   };
 })();
