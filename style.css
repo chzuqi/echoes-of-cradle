@@ -811,6 +811,68 @@ body {
   margin-top: 6px;
 }
 
+/* 3 Starter Ship Selector Cards */
+.ship-pick-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ship-pick-card {
+  width: 100%;
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: 13px;
+  border: 1.5px solid rgba(90, 180, 255, 0.4);
+  background: rgba(15, 25, 55, 0.85);
+  color: #eef6ff;
+  cursor: pointer;
+  transition: transform 0.12s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+
+.ship-pick-card:hover {
+  transform: translateY(-2px);
+  background: rgba(34, 58, 108, 0.92);
+  box-shadow: 0 6px 20px rgba(37, 197, 255, 0.22);
+}
+
+.ship-pick-card .sp-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.ship-pick-card .sp-icon {
+  font-size: 24px;
+  flex-shrink: 0;
+}
+
+.ship-pick-card .sp-name {
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.ship-pick-card .sp-tag {
+  font-size: 11px;
+  color: #9bb8dd;
+  margin-top: 1px;
+}
+
+.ship-pick-card .sp-meta {
+  font-size: 11px;
+  color: #cfe0f7;
+  margin-top: 6px;
+  padding-top: 5px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.ship-pick-card .sp-passive {
+  font-size: 11px;
+  color: #ffd166;
+  margin-top: 3px;
+  line-height: 1.4;
+}
+
 .tiny-hint {
   margin-top: 8px;
   font-size: 11px;

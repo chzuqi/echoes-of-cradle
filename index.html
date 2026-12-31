@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>星轨回响：母星远征号 · 蜂群肉鸽版</title>
+  <title>星轨回响：母星远征号 · v0.6 高压精炼版</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -11,17 +11,17 @@
     <!-- Left desktop helper card -->
     <aside class="side-panel left-panel">
       <div class="brand">
-        <div class="badge">SWARM ROGUELITE · v0.5</div>
+        <div class="badge">HARDCORE SWARM · v0.6</div>
         <h1>星轨回响</h1>
-        <p class="subtitle">母星远征号 · 蜂群分工作战 × 2D 肉鸽造船</p>
+        <p class="subtitle">母星远征号 · 紧凑小艇扩建 × 红线打断肉鸽</p>
       </div>
       <div class="guide-box">
         <h3>核心玩法速览</h3>
         <ul>
-          <li><strong>38 格大船体 + 自动走廊</strong>：中央 <strong>2×2 舰桥核心</strong>，底栏功能舱直接拖进船内，未占格自动成为走廊；船内舱室可随时拖动移位或拖出收回。</li>
-          <li><strong>蜂群小弟分工作战</strong>：<strong>🐝 蜂群坞</strong>放太空攻击蜂/拾荒蜂/护卫蜂/自爆蜂；<strong>🤖 工蜂站</strong>在走廊放灭火仔/修船仔/搬电充能仔/安保仔满船打工！</li>
-          <li><strong>12 类肉鸽武装 + n+n 并舱</strong>：激光、追踪导弹、霰弹破片、特斯拉电弧链、贯通电磁轨道炮，同类紧贴打通并舱威力翻倍！</li>
-          <li><strong>8 大船员 + 10 种芯片 + 4 大星域</strong>：战后三选一构筑，跨越残骸带 → 霓虹星云 → 炽焰日冕 → <strong>Final Zone 静默之眼</strong>！</li>
+          <li><strong>3 艘特色小艇 → 扩建 38 格巨舰</strong>：开局仅 13~14 格紧凑空间，赚废料点击船外 <strong>🔒 蓝图格</strong> 逐格焊出新甲板，跨星域再送扩建！</li>
+          <li><strong>8 类零重叠核心舱 + 熔炼聚焦</strong>：激光/导弹/电弧/蜂巢/工蜂站/护盾/能源/磁浮，定向三选一主养 <strong>×2/×3 并舱</strong>，多余模块可 <strong>♻️ 熔炼</strong> 换废料！</li>
+          <li><strong>☢️ 红色蓄力死光打断</strong>：敌方炮艇与旗舰会拉出 3.6s 红线死光预警——立刻点击它 <strong>🎯 集火破招打断</strong>，否则重创起火！</li>
+          <li><strong>精锐 4 人小队 + 小弟分工</strong>：从 8 名个性船员中精选 4 人，配合太空蜂群与舰内工蜂小弟闯过 4 大星域！</li>
         </ul>
       </div>
       <div class="log-box">
@@ -38,11 +38,11 @@
       <header id="top-hud">
         <div class="hud-left">
           <span id="hud-zone" class="pill zone-pill">🌍 母星轨道港</span>
-          <span id="hud-clues" class="pill clue-pill" title="收集真相碎片以解锁 Final Zone 隐藏真相">🧩 0/4</span>
+          <span id="hud-clues" class="pill clue-pill" title="收集真相碎片解锁 Final Zone 真结局">🧩 0/4</span>
         </div>
         <div class="hud-right">
-          <span id="hud-scrap" class="pill scrap-pill">🔩 65</span>
-          <span id="hud-fuel" class="pill fuel-pill">⛽ 10</span>
+          <span id="hud-scrap" class="pill scrap-pill">🔩 45</span>
+          <span id="hud-fuel" class="pill fuel-pill">⛽ 9</span>
           <button id="btn-mute" class="icon-btn" title="音效开关">🔊</button>
         </div>
       </header>
@@ -50,33 +50,33 @@
       <div id="canvas-wrap">
         <canvas id="game-canvas"></canvas>
 
-        <!-- Dynamic overlay panels (Title / Map / Event / Station / Loot Draft / Ending) -->
+        <!-- Dynamic overlay panels (Ship Select / Map / Event / Station / Draft / Ending) -->
         <div id="overlay-layer" class="hidden"></div>
       </div>
 
-      <!-- Bottom context bar (switches between Dock Builder & Battle Crew Bar) -->
+      <!-- Bottom context bar -->
       <footer id="bottom-bar"></footer>
     </main>
 
     <!-- Right desktop quick status / relics / showcase triggers -->
     <aside class="side-panel right-panel">
       <div class="guide-box crew-box">
-        <h3>👥 船员档案（8 名可招募）</h3>
+        <h3>👥 舰体特性 & 精锐船员（上限 4 人）</h3>
         <div id="crew-roster" class="crew-roster"></div>
       </div>
       <div class="guide-box">
-        <h3>⚡ 已装超频芯片</h3>
+        <h3>⚡ 流派芯片（共 6 枚精选）</h3>
         <div id="relic-tray" class="relic-tray"></div>
       </div>
       <div class="guide-box">
-        <h3>🚀 快捷试玩 / 爽局直通车</h3>
+        <h3>🚀 快捷试玩 / 压力测试</h3>
         <div class="quick-actions">
-          <button id="btn-swarm-demo" class="side-btn highlight">🐝 一键满编蜂群 + 炽焰日冕爽战</button>
+          <button id="btn-swarm-demo" class="side-btn highlight">🐝 26格扩建蜂后号 · 日冕高压战</button>
           <button id="btn-skip-boss" class="side-btn secondary">👁️ 直达 Final Zone 决战 Boss</button>
-          <button id="btn-add-scrap" class="side-btn secondary">🔩 +120 废料 & 随机空投武器</button>
-          <button id="btn-restart" class="side-btn secondary">🔄 重开远征</button>
+          <button id="btn-add-scrap" class="side-btn secondary">🔩 +90 废料（测试船体扩建）</button>
+          <button id="btn-restart" class="side-btn secondary">🔄 重选初始舰</button>
         </div>
-        <p class="tiny-hint">提示：战斗中按住船员拖拽触发 0.25x 慢动作；点任意空中敌机或旗舰舱室可 🎯 锁定集火！</p>
+        <p class="tiny-hint">提示：看到红线死光倒计时请立刻点该敌机/敌舱 🎯 集火打断！战斗中按住船员拖拽可触发 0.25x 慢动作。</p>
       </div>
     </aside>
   </div>

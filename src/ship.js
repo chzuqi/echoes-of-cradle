@@ -12,20 +12,28 @@ window.ShipModel = (() => {
   ];
 
   class ShipGrid {
-    constructor(cols, rows, isEnemy = false, hullCoords = null) {
+    constructor(cols, rows, isEnemy = false, hullCoords = null, blueprintCoords = null) {
       this.cols = cols;
       this.rows = rows;
       this.isEnemy = isEnemy;
       this.hullMask = hullCoords ? new Set(hullCoords.map(([x, y]) => ShipGrid.key(x, y))) : null;
+      this.blueprintMask = blueprintCoords
+        ? new Set(blueprintCoords.map(([x, y]) => ShipGrid.key(x, y)))
+        : this.hullMask
+        ? new Set(this.hullMask)
+        : null;
       this.cells = new Map(); // key "x,y" -> cell obj
       this.groups = [];       // Flood-fill merged room groups
       this.groupMap = new Map(); // key "x,y" -> group
       this.shield = 0;
       this.maxShield = 0;
+      this.bonusShieldFlat = 0;
       this.bonusShieldPerMerge = 0;
+      this.hpMult = 1.0;
+      this.expandedCount = 0;
       this.coreKey = null;
 
-      // 若定义了大格子船体蓝图，未安装功能舱的内部格子自动为走廊！
+      // 已解锁的船体内部格子自动初始化为走廊
       if (this.hullMask) {
         for (const [x, y] of hullCoords) {
           if (this.inBounds(x, y)) {
@@ -49,13 +57,76 @@ window.ShipModel = (() => {
       return this.hullMask.has(ShipGrid.key(x, y));
     }
 
+    inBlueprint(x, y) {
+      if (!this.inBounds(x, y)) return false;
+      if (!this.blueprintMask) return false;
+      return this.blueprintMask.has(ShipGrid.key(x, y));
+    }
+
+    // 返回所有紧邻当前船体的「可扩建锁定蓝图格」（用于船坞逐格扩建船体！）
+    getExpandableSlots() {
+      if (!this.hullMask || !this.blueprintMask) return [];
+      const seen = new Set();
+      const res = [];
+      for (const k of this.hullMask) {
+        const [cx, cy] = k.split(',').map(Number);
+        for (const [dx, dy] of DIRS) {
+          const nx = cx + dx;
+          const ny = cy + dy;
+          const nk = ShipGrid.key(nx, ny);
+          if (this.blueprintMask.has(nk) && !this.hullMask.has(nk) && !seen.has(nk)) {
+            seen.add(nk);
+            res.push({ x: nx, y: ny, key: nk });
+          }
+        }
+      }
+      return res;
+    }
+
+    getExpandCost() {
+      return Math.min(55, 22 + this.expandedCount * 4);
+    }
+
+    unlockHullTile(x, y) {
+      if (!this.hullMask || !this.blueprintMask) return false;
+      const k = ShipGrid.key(x, y);
+      if (!this.blueprintMask.has(k) || this.hullMask.has(k)) return false;
+      // 必须紧邻已解锁船体
+      const adjacent = DIRS.some(([dx, dy]) => this.hullMask.has(ShipGrid.key(x + dx, y + dy)));
+      if (!adjacent) return false;
+      this.hullMask.add(k);
+      this.cells.set(k, this._makeCell(x, y, 'corridor'));
+      this.expandedCount += 1;
+      return true;
+    }
+
+    // 免费扩建 N 格（优先从离中心最近的蓝图格对称向外生长！）
+    expandFreeTiles(count) {
+      const unlocked = [];
+      for (let i = 0; i < count; i++) {
+        const slots = this.getExpandableSlots();
+        if (slots.length === 0) break;
+        slots.sort((a, b) => {
+          const da = Math.hypot(a.x - 3.5, a.y - 2.5);
+          const db = Math.hypot(b.x - 3.5, b.y - 2.5);
+          return da - db;
+        });
+        const pick = slots[0];
+        if (this.unlockHullTile(pick.x, pick.y)) {
+          unlocked.push(pick);
+        }
+      }
+      return unlocked;
+    }
+
     getCell(x, y) {
       return this.cells.get(ShipGrid.key(x, y)) || null;
     }
 
     _makeCell(x, y, type, customHp = null) {
       const cfg = ROOM_TYPES[type];
-      const maxHp = customHp || cfg.maxHp;
+      const baseHp = customHp || cfg.maxHp;
+      const maxHp = type === 'corridor' ? baseHp : Math.round(baseHp * (this.isEnemy ? 1.0 : this.hpMult));
       return {
         x,
         y,
@@ -256,6 +327,9 @@ window.ShipModel = (() => {
       }
       if (this.bonusShieldPerMerge > 0) {
         total += mergedCount * this.bonusShieldPerMerge;
+      }
+      if (this.bonusShieldFlat > 0) {
+        total += this.bonusShieldFlat;
       }
       this.maxShield = total;
       if (this.shield > this.maxShield) this.shield = this.maxShield;

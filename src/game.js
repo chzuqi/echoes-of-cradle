@@ -1,11 +1,13 @@
 /* ============================================================
- * 《星轨回响：母星远征号》v0.5 主引擎
- * 38格大船体 + 自动走廊 + 8名个性船员 + 12类肉鸽舱室 + 10种超频芯片
- * 太空蜂群小弟 + 舰内打工小弟 + 4大特色星域 + 波次清屏 + 旗舰拆翼
+ * 《星轨回响：母星远征号》v0.6 精炼高压版主引擎
+ * 3 艘差异化初始小船 + 逐格船体扩建 + 8 类零重叠核心舱室 + 6 枚流派芯片
+ * 精锐 4 人船员小队 + 太空蜂群/舰内工蜂分工 + 蓄力红线死光破招打断
  * ============================================================ */
 
 (() => {
   const {
+    FULL_HULL_COORDS,
+    STARTER_SHIPS,
     ROOM_TYPES,
     CREW_TEMPLATES,
     RELICS,
@@ -40,7 +42,6 @@
   const btnSwarmDemo = document.getElementById('btn-swarm-demo');
   const btnChatSkit = document.getElementById('btn-chat-skit');
 
-  // Canvas Logical Dimensions
   let W = 436;
   let H = 610;
   let dpr = window.devicePixelRatio || 1;
@@ -56,8 +57,7 @@
   }
   window.addEventListener('resize', resizeCanvas);
 
-  // Starfield & Zone Ambient Particles
-  const stars = Array.from({ length: 90 }, () => ({
+  const stars = Array.from({ length: 88 }, () => ({
     x: Math.random(),
     y: Math.random(),
     r: Math.random() * 1.6 + 0.4,
@@ -65,78 +65,65 @@
     alpha: Math.random() * 0.65 + 0.25
   }));
 
-  const ambientProps = Array.from({ length: 16 }, () => ({
+  const ambientProps = Array.from({ length: 14 }, () => ({
     x: Math.random(),
     y: Math.random(),
-    size: 5 + Math.random() * 11,
-    speed: 0.012 + Math.random() * 0.024,
+    size: 5 + Math.random() * 10,
+    speed: 0.012 + Math.random() * 0.022,
     rot: Math.random() * Math.PI * 2,
     vrot: (Math.random() - 0.5) * 1.2
   }));
 
-  // 玩家母星远征号：8×6 大格子星舰蓝图（共 38 格，中央 2×2 舰桥核心 + 34 格自由部署区，未占格自动为走廊！）
-  const PLAYER_HULL_COORDS = [
-    [2, 0], [3, 0], [4, 0], [5, 0],
-    [1, 1], [2, 1], [3, 1], [4, 1], [5, 1], [6, 1],
-    [0, 2], [1, 2], [2, 2], [3, 2], [4, 2], [5, 2], [6, 2], [7, 2],
-    [0, 3], [1, 3], [2, 3], [3, 3], [4, 3], [5, 3], [6, 3], [7, 3],
-    [0, 4], [1, 4], [2, 4], [3, 4], [4, 4], [5, 4], [6, 4], [7, 4],
-    [1, 5], [2, 5], [5, 5], [6, 5]
-  ];
-
   const ALL_BUYABLE_MODULES = [
     'laser',
     'missile',
-    'flak',
     'tesla',
-    'railgun',
     'drone_bay',
     'bot_bay',
-    'pd',
     'shield',
     'reactor',
-    'repair',
     'maglev'
   ];
 
-  const CREW_RECRUIT_ORDER = ['fox', 'bot', 'octopus', 'hamster', 'owl', 'shiba', 'raccoon', 'cat'];
+  const MAX_CREW = 4;
+  const ALL_CREW_IDS = Object.keys(CREW_TEMPLATES);
 
   let state = null;
 
-  function createInitialState() {
-    const playerShip = new ShipGrid(8, 6, false, PLAYER_HULL_COORDS);
+  function createInitialState(shipId = 'hive') {
+    const shipCfg = STARTER_SHIPS[shipId] || STARTER_SHIPS.hive;
+    const playerShip = new ShipGrid(8, 6, false, shipCfg.hullCoords, FULL_HULL_COORDS);
+    if (shipId === 'bastion') {
+      playerShip.hpMult = 1.25;
+    }
+
     // 中央 2×2 舰桥核心
     playerShip.addRoom(3, 2, 'core');
     playerShip.addRoom(4, 2, 'core');
     playerShip.addRoom(3, 3, 'core');
     playerShip.addRoom(4, 3, 'core');
 
-    // 开局直接配备：脉冲激光 + 蜂群无人机坞 + 护盾 + 小弟工蜂站 + 聚变能源！
-    playerShip.addRoom(1, 2, 'laser');
-    playerShip.addRoom(2, 1, 'drone_bay');
-    playerShip.addRoom(4, 1, 'shield');
-    playerShip.addRoom(6, 2, 'bot_bay');
-    playerShip.addRoom(4, 4, 'reactor');
+    // 舰型专属初始舱室（少而精，留出紧张的构筑与扩建空间！）
+    for (const r of shipCfg.rooms) {
+      playerShip.addRoom(r.x, r.y, r.type);
+    }
     playerShip.shield = playerShip.maxShield;
 
-    // 开局 3 名风格鲜明的初始船员：暴躁猫 + 驯兽柴 + 抠门浣熊！
-    const crew = [
-      makeCrew('cat', 1, 2),
-      makeCrew('shiba', 2, 1),
-      makeCrew('raccoon', 6, 2)
-    ];
+    const crew = shipCfg.crew.map((c) => makeCrew(c.id, c.x, c.y));
 
     return {
       mode: 'title', // title | dock | map | event | station | battle | loot | victory | gameover
+      shipId: shipCfg.id,
+      shipConfig: shipCfg,
       zoneIdx: 0,
-      scrap: 65,
-      fuel: 10,
+      scrap: 45, // 紧巴巴的初始预算，够扩建 1~2 格船体或买件小装备！
+      fuel: 9,
       clues: 0,
       battlesWon: 0,
-      relics: [], // 已装备的肉鸽芯片 ID 数组
+      relics: [],
       usedEvents: new Set(),
-      inventory: ['laser', 'drone_bay', 'tesla', 'missile'], // 开局 4 件肉鸽装备，直接体验并舱 + 蜂群 + 闪电链！
-      selectedInvIdx: 0,
+      inventory: [...shipCfg.inventory], // 仅送 1 个流派核心模块，绝不胡乱塞大杂烩！
+      selectedInvIdx: shipCfg.inventory.length > 0 ? 0 : -1,
       relocateMode: false,
       dockDrag: null,
 
@@ -147,22 +134,23 @@
       dragPos: { x: 0, y: 0 },
       dragPreviewPath: null,
       manualSlowMo: false,
-      overdriveCharge: 65,
+      overdriveCharge: 25, // 低初始过载，需靠激战与打断蓄力攒满！
       overdriveTimer: 0,
 
-      // Map data per zone
       zoneMap: null,
       currentNode: null,
 
       // Battle data
       enemyShip: null,
       enemyTemplate: null,
+      enemyChargeTimer: 6.5,
+      enemyCharge: null, // { sourceCell, targetCell, timer, maxTimer, dmgTaken, threshold, beamDamage }
       focusEnemyKey: null,
       focusSwarmId: null,
       swarmEnemies: [],
-      allyDrones: [],   // 太空蜂群小弟（攻击蜂 / 拾荒蜂 / 护卫蜂 / 自爆蜂）
-      miniBots: [],     // 舰内打工小弟（灭火仔 / 修船仔 / 搬电充能仔 / 安保仔）
-      scrapDrops: [],   // 漂浮废料晶体（拾荒蜂与磁力吸尘器收集）
+      allyDrones: [],
+      miniBots: [],
+      scrapDrops: [],
       waveList: [],
       waveIdx: 0,
       spawnQueue: [],
@@ -177,7 +165,7 @@
       floatingTexts: [],
       detachedDebris: [],
       boarders: [],
-      hazardTimer: 9,
+      hazardTimer: 8.5,
       boarderTimer: 10,
       battleTime: 0,
       shakeTimer: 0,
@@ -185,7 +173,6 @@
       warpFlash: 0,
       skitIdx: 0,
 
-      // Banter cooldowns
       banterCooldowns: {},
       globalBanterCd: 0
     };
@@ -221,7 +208,7 @@
       bubbleTimer: 0,
       actionState: 'idle',
       attackCd: 0,
-      pulseCd: 3.0
+      pulseCd: 3.2
     };
   }
 
@@ -232,21 +219,20 @@
   function grantRelic(relicId) {
     if (!state || !RELICS[relicId]) return false;
     if (state.relics.includes(relicId)) {
-      // 重复芯片折算 55 废料，不浪费
       state.scrap += 55;
-      addCommLog('🔩 芯片折算', '#ffd166', `已有【${RELICS[relicId].name}】，自动提炼为 55 废料！`);
+      addCommLog('🔩 芯片折算', '#ffd166', `已有【${RELICS[relicId].name}】，提炼为 55 废料！`);
       return false;
     }
     state.relics.push(relicId);
-    if (relicId === 'weld_shield') {
-      state.playerShip.bonusShieldPerMerge = 18;
+    if (relicId === 'prism_reflector') {
+      state.playerShip.bonusShieldFlat += 20;
       state.playerShip.recomputeMaxShield();
-      state.playerShip.shield = state.playerShip.maxShield;
+      state.playerShip.shield = Math.min(state.playerShip.maxShield, state.playerShip.shield + 20);
     }
     SFX.relic();
     const r = RELICS[relicId];
     addCommLog('⚡ 芯片上线', r.color, `装备【${r.icon} ${r.name}】：${r.desc}`);
-    addFloatingText(W / 2, H * 0.34, `⚡ 获得芯片：${r.icon} ${r.name}`, r.color);
+    addFloatingText(W / 2, H * 0.34, `⚡ 获得芯片：${r.icon} ${r.name}`, r.color, true);
     triggerBanter('relicGet');
     updateHUD();
     return true;
@@ -256,7 +242,7 @@
     const unowned = Object.keys(RELICS).filter((id) => !state.relics.includes(id));
     if (unowned.length === 0) {
       state.scrap += 60;
-      addCommLog('🔩 全芯片集齐', '#ffd166', '所有超频芯片已满编，额外折算 60 废料！');
+      addCommLog('🔩 全芯片满编', '#ffd166', '6 枚核心芯片全部集齐，折算 60 废料！');
       return null;
     }
     const pick = unowned[Math.floor(Math.random() * unowned.length)];
@@ -288,7 +274,6 @@
 
   function playRandomSkit() {
     if (!state || !BANTER.skits || BANTER.skits.length === 0) return;
-    // 优先挑包含当前在船船员的相声段子
     const owned = new Set(state.crew.map((c) => c.templateId));
     let matching = BANTER.skits.filter((skit) => skit.some((line) => owned.has(line.who)));
     if (matching.length === 0) matching = BANTER.skits;
@@ -352,13 +337,13 @@
       const nextNames = ['霓虹自律星云', '炽焰恒星日冕', 'Final Zone · 静默之眼'];
       layers.push([{ id: 'L0_0', layer: 0, type: 'start', label: '跃迁入口', icon: '🌀', visited: true, links: [0, 1] }]);
       layers.push([
-        { id: 'L1_0', layer: 1, type: 'battle', label: '蜂群巡逻队', icon: '⚔️', visited: false, links: [0, 1] },
+        { id: 'L1_0', layer: 1, type: 'battle', label: '蜂群截击战', icon: '⚔️', visited: false, links: [0, 1] },
         { id: 'L1_1', layer: 1, type: 'event', label: '未知信号', icon: '❓', visited: false, links: [1, 2] }
       ]);
       layers.push([
         { id: 'L2_0', layer: 2, type: 'event', label: '远古线索', icon: '📡', visited: false, links: [0] },
-        { id: 'L2_1', layer: 2, type: 'station', label: '星际黑市坞', icon: '🛠️', visited: false, links: [0, 1] },
-        { id: 'L2_2', layer: 2, type: 'battle', label: '精英蜂潮', icon: '☄️', visited: false, links: [1] }
+        { id: 'L2_1', layer: 2, type: 'station', label: '星际改装坞', icon: '🛠️', visited: false, links: [0, 1] },
+        { id: 'L2_2', layer: 2, type: 'battle', label: '高压蜂潮', icon: '☄️', visited: false, links: [1] }
       ]);
       layers.push([
         { id: 'L3_0', layer: 3, type: 'battle', label: '星门守卫群', icon: '⚔️', visited: false, links: [0] },
@@ -376,7 +361,6 @@
         }
       ]);
     } else {
-      // Zone 3: Final Zone 静默之眼
       layers.push([{ id: 'F0_0', layer: 0, type: 'start', label: '奇点边缘', icon: '👁️', visited: true, links: [0, 1] }]);
       layers.push([
         { id: 'F1_0', layer: 1, type: 'event', label: '最后记忆体', icon: '🧩', visited: false, links: [0, 1] },
@@ -444,7 +428,10 @@
   // ============================================================
   function updateHUD() {
     const zone = ZONES[state.zoneIdx];
-    hudZone.textContent = state.mode === 'title' ? '🌍 母星轨道港' : zone.badge;
+    hudZone.textContent =
+      state.mode === 'title'
+        ? '🌍 母星轨道港'
+        : `${state.shipConfig.icon}${state.shipConfig.short} · ${zone.name}`;
     hudClues.textContent = `🧩 ${state.clues}/4`;
     hudScrap.textContent = `🔩 ${state.scrap}`;
     hudFuel.textContent = `⛽ ${state.fuel}`;
@@ -454,6 +441,20 @@
 
   function renderRoster() {
     crewRosterEl.innerHTML = '';
+    // 舰体被动卡置顶显示
+    const shipBadge = document.createElement('div');
+    shipBadge.className = 'roster-item';
+    shipBadge.style.borderColor = `${state.shipConfig.color}66`;
+    shipBadge.innerHTML = `
+      <div class="roster-avatar" style="background:${state.shipConfig.color}22;border:1px solid ${state.shipConfig.color}">${state.shipConfig.icon}</div>
+      <div style="min-width:0;flex:1;">
+        <div><strong>${state.shipConfig.name}</strong> · <span style="color:#7ceeff">${state.playerShip.hullMask.size}/38格</span></div>
+        <div class="roster-perk" style="color:${state.shipConfig.color}">★ ${state.shipConfig.passiveTitle}</div>
+        <div class="roster-desc">${state.shipConfig.passiveDesc}</div>
+      </div>
+    `;
+    crewRosterEl.appendChild(shipBadge);
+
     for (const c of state.crew) {
       const div = document.createElement('div');
       div.className = 'roster-item';
@@ -464,7 +465,7 @@
         <div style="min-width:0;flex:1;">
           <div><strong>${c.name}</strong> · <span style="color:${c.color}">${c.role}</span></div>
           <div class="roster-perk" style="color:${c.color}">★ ${c.perkTag}</div>
-          <div class="roster-desc">当前：${roomName}</div>
+          <div class="roster-desc">当前：${roomName}（小队 ${state.crew.length}/${MAX_CREW}）</div>
         </div>
       `;
       crewRosterEl.appendChild(div);
@@ -475,7 +476,7 @@
     if (!relicTrayEl) return;
     relicTrayEl.innerHTML = '';
     if (state.relics.length === 0) {
-      relicTrayEl.innerHTML = `<div class="tiny-hint" style="margin:0;">暂无芯片（战后三选一 / 星域奇遇获取）</div>`;
+      relicTrayEl.innerHTML = `<div class="tiny-hint" style="margin:0;">暂无芯片（精英连胜 / 星门 / 奇遇获取）</div>`;
       return;
     }
     for (const rid of state.relics) {
@@ -508,7 +509,7 @@
       if (state.inventory.length === 0) {
         const empty = document.createElement('div');
         empty.style.cssText = 'font-size:12px;color:#8aa3c7;padding:8px 4px;';
-        empty.textContent = '背包空空如也（可直接拖动船内舱室调整布局，或跃迁打怪三选一！）';
+        empty.textContent = `背包已清空 · 点船外 🔒 蓝图格可花 ${state.playerShip.getExpandCost()}🔩 扩建新船体！`;
         invRow.appendChild(empty);
       } else {
         state.inventory.forEach((typeId, idx) => {
@@ -541,25 +542,51 @@
       const actRow = document.createElement('div');
       actRow.className = 'bar-row';
 
-      const btnReloc = document.createElement('button');
-      btnReloc.className = 'action-btn' + (state.relocateMode ? ' active' : '');
-      btnReloc.textContent = state.relocateMode ? '✅ 点舱收回背包' : '📦 收回舱室';
-      btnReloc.onclick = () => {
-        state.relocateMode = !state.relocateMode;
-        renderBottomBar();
-      };
+      // ♻️ 熔炼选中模块（拒绝背包堆杂物，直接换废料扩建船体！）
+      const selMod =
+        state.inventory.length > 0 && state.selectedInvIdx >= 0
+          ? ROOM_TYPES[state.inventory[state.selectedInvIdx]]
+          : null;
+      if (selMod) {
+        const refund = Math.max(10, Math.round(selMod.cost * 0.55));
+        const btnSell = document.createElement('button');
+        btnSell.className = 'action-btn warn';
+        btnSell.textContent = `♻️ 熔炼 (+${refund}🔩)`;
+        btnSell.title = `熔炼【${selMod.name}】换取废料，用来扩建船体或买核心并舱件`;
+        btnSell.onclick = () => {
+          state.inventory.splice(state.selectedInvIdx, 1);
+          if (state.selectedInvIdx >= state.inventory.length) {
+            state.selectedInvIdx = state.inventory.length - 1;
+          }
+          state.scrap += refund;
+          SFX.coin();
+          addFloatingText(W / 2, H * 0.52, `♻️ 熔炼 ${selMod.short} +${refund}🔩`, '#ffd166', true);
+          updateHUD();
+          renderBottomBar();
+        };
+        actRow.appendChild(btnSell);
+      } else {
+        const btnReloc = document.createElement('button');
+        btnReloc.className = 'action-btn' + (state.relocateMode ? ' active' : '');
+        btnReloc.textContent = state.relocateMode ? '✅ 点舱收回' : '📦 收回舱室';
+        btnReloc.onclick = () => {
+          state.relocateMode = !state.relocateMode;
+          renderBottomBar();
+        };
+        actRow.appendChild(btnReloc);
+      }
 
       const needHeal = state.playerShip.getAliveCells().some((c) => c.hp < c.maxHp);
       const btnRepair = document.createElement('button');
       btnRepair.className = 'action-btn warn';
-      btnRepair.textContent = needHeal ? '🔧 紧急修船 (15🔩)' : '✨ 船体完好';
-      btnRepair.disabled = !needHeal || state.scrap < 15;
+      btnRepair.textContent = needHeal ? '🔧 修船(18🔩)' : '✨ 满血';
+      btnRepair.disabled = !needHeal || state.scrap < 18;
       btnRepair.onclick = () => {
-        if (state.scrap >= 15 && needHeal) {
-          state.scrap -= 15;
+        if (state.scrap >= 18 && needHeal) {
+          state.scrap -= 18;
           state.playerShip.fullRepair();
           SFX.weld();
-          addFloatingText(W / 2, H / 2, '全船修复完毕！', '#42f59b');
+          addFloatingText(W / 2, H / 2, '全船修复完毕！', '#42f59b', true);
           updateHUD();
           renderBottomBar();
         }
@@ -570,7 +597,7 @@
       btnMap.textContent = '🗺️ 星图跃迁';
       btnMap.onclick = () => openMapOverlay();
 
-      actRow.append(btnReloc, btnRepair, btnMap);
+      actRow.append(btnRepair, btnMap);
       bottomBar.appendChild(actRow);
     } else {
       bottomBar.innerHTML = `<div style="margin:auto;font-size:12px;color:#8aa3c7;text-align:center;">
@@ -594,13 +621,12 @@
       bottomBar.innerHTML = '';
 
       const crewRow = document.createElement('div');
-      crewRow.className = 'bar-scroll';
+      crewRow.className = 'bar-row';
       const crewButtons = [];
 
       for (const c of state.crew) {
         const btn = document.createElement('button');
         btn.className = 'crew-card-btn';
-        btn.style.minWidth = state.crew.length > 4 ? '82px' : '0';
         const titleSpan = document.createElement('span');
         titleSpan.style.fontSize = '13px';
         titleSpan.textContent = `${c.emoji} ${c.name}`;
@@ -628,7 +654,7 @@
       };
 
       const btnSlow = document.createElement('button');
-      btnSlow.style.flex = '0.52';
+      btnSlow.style.flex = '0.48';
       btnSlow.onclick = () => {
         state.manualSlowMo = !state.manualSlowMo;
         updateBattleBottomBar(false);
@@ -671,10 +697,10 @@
     battleBarCache.btnOverdrive.className = 'action-btn ' + (ready ? 'go' : 'warn');
     battleBarCache.btnOverdrive.textContent =
       state.overdriveTimer > 0
-        ? `⚡ 蜂群狂飙中 (${state.overdriveTimer.toFixed(1)}s)`
+        ? `⚡ 过载狂飙 (${state.overdriveTimer.toFixed(1)}s)`
         : ready
         ? '🐝 释放蜂群过载冲击！(满)'
-        : `⚡ 蜂群过载 (${Math.floor(state.overdriveCharge)}%)`;
+        : `⚡ 核心过载 (${Math.floor(state.overdriveCharge)}%)`;
 
     battleBarCache.btnSlow.className = 'action-btn' + (state.manualSlowMo ? ' active' : '');
     battleBarCache.btnSlow.textContent = state.manualSlowMo ? '▶ 原速' : '⏱ 0.25x';
@@ -682,11 +708,11 @@
 
   function activateOverdrive() {
     state.overdriveCharge = 0;
-    state.overdriveTimer = 5.5;
-    state.playerShip.shield = Math.min(state.playerShip.maxShield, state.playerShip.shield + 32);
+    state.overdriveTimer = 5.2;
+    state.playerShip.shield = Math.min(state.playerShip.maxShield, state.playerShip.shield + 30);
     SFX.merge();
     triggerShake(0.3, 7.5);
-    addFloatingText(W / 2, H * 0.54, '🐝 蜂群过载！冲击波 + 5架黄金狂蜂出击！', '#ffbe3b');
+    addFloatingText(W / 2, H * 0.54, '🐝 蜂群过载冲击波！全炮加速 + 黄金狂蜂出击！', '#ffbe3b', true);
 
     const pLayout = getPlayerLayout();
     const waveCx = pLayout.ox + pLayout.gridW / 2;
@@ -702,24 +728,23 @@
       maxLife: 0.45
     });
 
-    // 震伤并击退突脸敌群
     for (const u of [...state.swarmEnemies]) {
-      u.y = Math.max(48, u.y - 48);
-      damageSwarmEnemy(u, 26, '#ffbe3b');
+      u.y = Math.max(48, u.y - 45);
+      damageSwarmEnemy(u, 22, '#ffbe3b', false);
     }
 
-    // 召唤 5 架限时黄金蜂群小弟助阵！
-    for (let i = 0; i < 5; i++) {
-      const role = i === 0 ? 'bomber' : i === 1 ? 'salvager' : 'attacker';
-      spawnAllyDrone(waveCx + (i - 2) * 26, waveCy, role, true);
+    const droneBonus = state.shipId === 'hive' ? 5 : 3;
+    for (let i = 0; i < droneBonus; i++) {
+      const role = i === 0 ? 'bomber' : i === 1 ? 'interceptor' : 'attacker';
+      spawnAllyDrone(waveCx + (i - (droneBonus - 1) / 2) * 26, waveCy, role, true);
     }
 
     const speaker = state.crew.find((c) => c.templateId === 'shiba') || state.crew[0];
-    if (speaker) speakCrew(speaker, '功率推到红区了！放狗！全体黄金蜂群给我清屏！！', 3.4);
+    if (speaker) speakCrew(speaker, '功率拉满！冲散对面阵型，抢占先机！！', 3.4);
   }
 
   // ============================================================
-  // Overlay 界面系统（Title / SVG Star Map / Event / Station / Draft / Ending）
+  // Overlay 界面系统（3 舰型选船 / SVG星图 / 事件 / 商店 / 三选一 / 招人二选一）
   // ============================================================
   function hideOverlay() {
     overlayLayer.classList.add('hidden');
@@ -733,31 +758,61 @@
     updateHUD();
     renderBottomBar();
     overlayLayer.classList.remove('hidden');
+
+    const shipsHtml = Object.values(STARTER_SHIPS)
+      .map((s) => {
+        const roomIcons = s.rooms.map((r) => `${ROOM_TYPES[r.type].icon}${ROOM_TYPES[r.type].short}`).join(' + ');
+        const crewIcons = s.crew.map((c) => `${CREW_TEMPLATES[c.id].emoji}${CREW_TEMPLATES[c.id].name}`).join(' · ');
+        return `
+          <button class="ship-pick-card" data-ship-id="${s.id}" style="border-color:${s.color}66;">
+            <div class="sp-head">
+              <span class="sp-icon">${s.icon}</span>
+              <div>
+                <div class="sp-name" style="color:${s.color}">${s.name}</div>
+                <div class="sp-tag">${s.tagline}</div>
+              </div>
+            </div>
+            <div class="sp-meta">初始：${roomIcons} ｜ 船员：${crewIcons}</div>
+            <div class="sp-passive">★ ${s.passiveTitle}：${s.passiveDesc}</div>
+          </button>
+        `;
+      })
+      .join('');
+
     overlayLayer.innerHTML = `
-      <div class="modal-card">
+      <div class="modal-card" style="margin:0;">
         <div class="tag-row">
-          <span class="mini-tag">38格星舰拖放</span>
-          <span class="mini-tag">蜂群小弟分工作战</span>
-          <span class="mini-tag">8名个性船员</span>
-          <span class="mini-tag">12类肉鸽武装</span>
+          <span class="mini-tag">紧凑小艇→扩建巨舰</span>
+          <span class="mini-tag">8核心舱零杂乱</span>
+          <span class="mini-tag">红线死光打断</span>
         </div>
-        <h2>🌍 星轨回响：母星远征号</h2>
-        <p>母星「摇篮-0」的太阳正在被银河深处的 <strong>Final Zone「静默之眼」</strong> 抽干。你接管了一艘 38 格宽体模块化母舰（中央 <strong>2×2 舰桥核心</strong>，未占格自动成为<strong>内部走廊</strong>）。</p>
-        <p>开局已配齐 <strong>阿橘🐱 / 柴老板🐶 / 废废🦝</strong> 以及 <strong>蜂群无人机坞 + 工蜂站</strong>——先从底栏把 <strong>激光 / 蜂巢 / 特斯拉电弧塔 / 导弹</strong> 拖进船内触发 <strong>n+n 并舱</strong>，放出一堆太空蜂群和舰内小弟，横跨 4 大星域大杀四方吧！</p>
-        <button id="btn-start-game" class="btn-primary">🚀 点火启航 · 进入母星船坞</button>
+        <h2>🌍 选择你的初始远征舰</h2>
+        <p style="margin-bottom:10px;">开局仅开放 <strong>13~14 格紧凑船体</strong>，赢战赚废料点击船外 <strong>🔒 蓝图格</strong> 一步步扩建成 38 格巨舰！战斗中务必及时 <strong>🎯 集火打断敌方红色蓄力死光</strong>！</p>
+        <div class="ship-pick-list">${shipsHtml}</div>
       </div>
     `;
-    document.getElementById('btn-start-game').onclick = () => {
-      SFX.warp();
-      state.warpFlash = 0.7;
-      state.mode = 'dock';
-      state.zoneMap = generateZoneMap(0);
-      state.currentNode = state.zoneMap.layers[0][0];
-      hideOverlay();
-      updateHUD();
-      renderBottomBar();
-      triggerBanter('launch', null, true);
-    };
+
+    overlayLayer.querySelectorAll('[data-ship-id]').forEach((btn) => {
+      btn.onclick = () => {
+        const sid = btn.dataset.shipId;
+        commLogEl.innerHTML = '';
+        state = createInitialState(sid);
+        SFX.warp();
+        state.warpFlash = 0.7;
+        state.mode = 'dock';
+        state.zoneMap = generateZoneMap(0);
+        state.currentNode = state.zoneMap.layers[0][0];
+        hideOverlay();
+        updateHUD();
+        renderBottomBar();
+        addCommLog(
+          '🚀 舰体启航',
+          state.shipConfig.color,
+          `已选择【${state.shipConfig.name}】！先拖入背包模块并舱，或点击船外 🔒 蓝图格扩建甲板！`
+        );
+        triggerBanter('launch', null, true);
+      };
+    });
   }
 
   function openMapOverlay() {
@@ -773,7 +828,6 @@
 
     overlayLayer.classList.remove('hidden');
 
-    // 计算节点坐标用于渲染 SVG 分支连线
     let rowsHtml = '';
     map.layers.forEach((layerNodes, lIdx) => {
       let nodesHtml = '';
@@ -799,7 +853,6 @@
       rowsHtml += `<div class="map-row">${nodesHtml}</div>`;
     });
 
-    // 4 大星域进度条
     const zoneStepsHtml = ZONES.map(
       (z, i) =>
         `<span class="zone-step ${i === state.zoneIdx ? 'active' : i < state.zoneIdx ? 'done' : ''}">${i + 1}.${z.name.slice(0, 4)}</span>`
@@ -809,7 +862,7 @@
       <div class="modal-card" style="margin:0;">
         <div class="map-header">
           <h2 style="margin:0;font-size:16px;color:${zone.accent};">${zone.badge}</h2>
-          <button id="btn-back-dock" class="icon-btn" style="width:auto;padding:0 10px;font-size:12px;">🛠️ 回船坞改装</button>
+          <button id="btn-back-dock" class="icon-btn" style="width:auto;padding:0 10px;font-size:12px;">🛠️ 回船坞扩建</button>
         </div>
         <div class="zone-progress">${zoneStepsHtml}</div>
         <div class="map-subtitle">${zone.subtitle}<br><span style="color:#ffbe3b;">环境特性：${zone.hazardDesc}</span></div>
@@ -820,7 +873,6 @@
       </div>
     `;
 
-    // 绘制真实的 SVG 节点连线
     requestAnimationFrame(() => {
       const svg = document.getElementById('map-svg-lines');
       const box = document.getElementById('map-layers-box');
@@ -872,7 +924,7 @@
       state.fuel -= 1;
     } else {
       const core = state.playerShip.getCore();
-      if (core) state.playerShip.syncCoreHp(Math.max(20, core.hp - 15));
+      if (core) state.playerShip.syncCoreHp(Math.max(20, core.hp - 18));
       addCommLog('⚠️ 航行警告', '#ff3e7f', '燃料耗尽！强行抽干核心余能完成跃迁！');
     }
 
@@ -891,15 +943,20 @@
     } else if (node.type === 'gate') {
       state.zoneIdx += 1;
       state.fuel += 4;
+      // 每跨一个星域免费扩建 +3 格新船体甲板！
+      const grown = state.playerShip.expandFreeTiles(3);
       state.zoneMap = generateZoneMap(state.zoneIdx);
       state.currentNode = state.zoneMap.layers[0][0];
       updateHUD();
-      addFloatingText(W / 2, H * 0.28, `🌌 跃迁进入 ${ZONES[state.zoneIdx].name}！`, ZONES[state.zoneIdx].accent);
+      addCommLog(
+        '🌌 跨星域扩建',
+        ZONES[state.zoneIdx].accent,
+        `跃迁进入【${ZONES[state.zoneIdx].name}】！星门工程队免费为你扩建 +${grown.length} 格新船体甲板！`
+      );
       if (state.zoneIdx === 1) triggerBanter('zone2', null, true);
       if (state.zoneIdx === 2) triggerBanter('zone3', null, true);
       if (state.zoneIdx === 3) triggerBanter('zone4', null, true);
-      // 跨星域奖励：赠送一次三选一超频芯片！
-      openRelicDraftOverlay(`🌌 抵达 ${ZONES[state.zoneIdx].name} · 星门补给芯片`);
+      openRelicDraftOverlay(`🌌 抵达 ${ZONES[state.zoneIdx].name} · 星门超频芯片`);
     } else if (node.type === 'boss') {
       startBattleForZone(3, true);
     }
@@ -909,12 +966,8 @@
     state.mode = 'event';
     renderBottomBar();
     let candidates = EVENTS.filter((e) => e.zone === state.zoneIdx && !state.usedEvents.has(e.id));
-    if (candidates.length === 0) {
-      candidates = EVENTS.filter((e) => !state.usedEvents.has(e.id));
-    }
-    if (candidates.length === 0) {
-      candidates = EVENTS;
-    }
+    if (candidates.length === 0) candidates = EVENTS.filter((e) => !state.usedEvents.has(e.id));
+    if (candidates.length === 0) candidates = EVENTS;
     const ev = candidates[Math.floor(Math.random() * candidates.length)];
     state.usedEvents.add(ev.id);
 
@@ -955,13 +1008,23 @@
     if (eff.clue) state.clues = Math.min(4, state.clues + eff.clue);
     if (eff.module) state.inventory.push(eff.module);
     if (eff.modules) state.inventory.push(...eff.modules);
-    if (eff.randomModule) {
-      state.inventory.push(ALL_BUYABLE_MODULES[Math.floor(Math.random() * ALL_BUYABLE_MODULES.length)]);
+    if (eff.expandHull) {
+      const grown = state.playerShip.expandFreeTiles(eff.expandHull);
+      if (grown.length > 0) {
+        addFloatingText(W / 2, H * 0.45, `✨ 船体扩建 +${grown.length} 格！`, '#42f59b', true);
+      }
     }
     if (state.selectedInvIdx < 0 && state.inventory.length > 0) {
       state.selectedInvIdx = 0;
     }
     if (eff.fullHeal) state.playerShip.fullRepair();
+    if (eff.halfHeal) {
+      for (const c of state.playerShip.getAliveCells()) {
+        const h = Math.min(c.maxHp, c.hp + Math.round(c.maxHp * 0.5));
+        if (c.type === 'core') state.playerShip.syncCoreHp(h);
+        else c.hp = h;
+      }
+    }
     if (eff.hullDamage) {
       const alive = state.playerShip.getAliveCells();
       const target = alive[Math.floor(Math.random() * alive.length)];
@@ -975,78 +1038,150 @@
       if (!grantRelic(eff.specificRelic)) grantRandomRelic();
     }
     if (eff.relic) grantRandomRelic();
-    if (eff.relicCount) {
-      for (let i = 0; i < eff.relicCount; i++) grantRandomRelic();
-    }
-    if (eff.recruit) {
-      const recruited = recruitNextCrew();
-      if (!recruited) {
-        grantRandomRelic();
-        state.playerShip.fullRepair();
-      }
-    }
 
     if (eff.msg) addCommLog('📡 事件日志', '#d8a6ff', eff.msg);
     SFX.weld();
+
+    if (eff.recruitDraft) {
+      if (state.crew.length < MAX_CREW) {
+        openRecruitDraftOverlay();
+        return;
+      } else {
+        grantRandomRelic();
+      }
+    }
+
     state.mode = 'dock';
     hideOverlay();
     updateHUD();
     renderBottomBar();
   }
 
-  function recruitNextCrew(specificId = null) {
-    const owned = new Set(state.crew.map((c) => c.templateId));
-    const order = specificId ? [specificId, ...CREW_RECRUIT_ORDER] : CREW_RECRUIT_ORDER;
-    for (const tid of order) {
-      if (!owned.has(tid) && CREW_TEMPLATES[tid]) {
-        const core = state.playerShip.getCore();
-        const nc = makeCrew(tid, core.x, core.y);
-        state.crew.push(nc);
-        const intros = {
-          fox: '久等了舰长，总算遇到艘带自动走廊的宽体大船。',
-          bot: '铁盒报到。本机自带灭火器、近战电锯与地狱冷笑话模块。',
-          octopus: '墨博士入职！把我放进舱群中间，八条触手同时给你超频四个舱！',
-          hamster: '仓鼠球报到！！快让我绕着走廊跑起来给全船发电！！',
-          owl: '夜枭已上线。把轨道炮或激光交给我，目标不会有第二次呼吸。',
-          shiba: '汪！柴老板来了，今天也让小弟蜂群把天遮满！',
-          raccoon: '废废就位，谁都不许浪费一颗螺丝！',
-          cat: '阿橘驾到，大炮归我！'
-        };
-        speakCrew(nc, intros[tid] || '新船员报到！', 4.4);
-        updateHUD();
-        return nc;
-      }
-    }
-    return null;
+  function recruitCrewById(tid) {
+    if (state.crew.length >= MAX_CREW) return null;
+    if (state.crew.some((c) => c.templateId === tid)) return null;
+    const core = state.playerShip.getCore();
+    const nc = makeCrew(tid, core.x, core.y);
+    state.crew.push(nc);
+    const intros = {
+      fox: '久等了舰长，我负责把护盾和走廊动线跑明白。',
+      bot: '铁盒报到。本机自带防火外壳与 40% 硬抗死光免伤。',
+      octopus: '墨博士入职！小船最适合我了，八条触手同时超频周围 4 个舱！',
+      hamster: '仓鼠球报到！！快让我绕着走廊跑起来发电！',
+      owl: '夜枭已上线。谁敢拉红线蓄力，我一枪暴击打断它。',
+      shiba: '汪！柴老板来了，太空小弟们听我口令！',
+      raccoon: '废废就位，扩建船体的废料交给我翻倍捡！',
+      cat: '阿橘驾到，大炮归我！'
+    };
+    speakCrew(nc, intros[tid] || '新船员报到！', 4.2);
+    updateHUD();
+    return nc;
   }
 
-  // 战后三选一肉鸽草稿面板（模块三选一 + 每2胜附加芯片三选一！）
+  // 精锐 4 人小队：事件招募时「二选一」精挑细选！
+  function openRecruitDraftOverlay() {
+    const owned = new Set(state.crew.map((c) => c.templateId));
+    const available = ALL_CREW_IDS.filter((id) => !owned.has(id)).sort(() => Math.random() - 0.5).slice(0, 2);
+    if (available.length === 0) {
+      state.mode = 'dock';
+      hideOverlay();
+      updateHUD();
+      renderBottomBar();
+      return;
+    }
+
+    state.mode = 'loot';
+    renderBottomBar();
+    overlayLayer.classList.remove('hidden');
+
+    const cards = available
+      .map((id) => {
+        const t = CREW_TEMPLATES[id];
+        return `
+          <button class="draft-card" data-pick-crew="${id}" style="border-color:${t.color}88;">
+            <div class="d-top">
+              <span class="d-icon">${t.emoji}</span>
+              <div>
+                <div class="d-name" style="color:${t.color}">${t.name} <span class="d-tag">${t.role}</span></div>
+                <div class="d-synergy" style="color:${t.color}">★ ${t.perkTag}</div>
+              </div>
+            </div>
+            <div class="d-desc">${t.desc}</div>
+          </button>
+        `;
+      })
+      .join('');
+
+    overlayLayer.innerHTML = `
+      <div class="modal-card">
+        <div class="tag-row">
+          <span class="mini-tag" style="color:#ffd166;border-color:#ffd166;">👥 精锐小队 ${state.crew.length}/${MAX_CREW}</span>
+        </div>
+        <h2>二选一招募新船员</h2>
+        <p style="margin-bottom:10px;">根据你的流派挑选最契合的伙伴入队！</p>
+        <div class="draft-list">${cards}</div>
+      </div>
+    `;
+
+    overlayLayer.querySelectorAll('[data-pick-crew]').forEach((btn) => {
+      btn.onclick = () => {
+        recruitCrewById(btn.dataset.pickCrew);
+        SFX.merge();
+        state.mode = 'dock';
+        hideOverlay();
+        updateHUD();
+        renderBottomBar();
+      };
+    });
+  }
+
+  // 智能定向三选一（必保底 1 个能与现有舱室 n+n 并舱的同类件 + 1 火力/蜂群 + 1 辅助，拒绝杂乱大杂烩！）
   function openLootDraftOverlay(rewardScrap, defeatedName, grantRelicAfter = false) {
     state.mode = 'loot';
     renderBottomBar();
 
-    // 挑选 3 个不重复模块，稍微倾向于已拥有模块方便爽玩 n+n 并舱 + 新武器体验
-    const ownedTypes = new Set(
-      state.playerShip
-        .getAliveCells()
-        .filter((c) => c.type !== 'core' && c.type !== 'corridor')
-        .map((c) => c.type)
-    );
-    const pool = [...ALL_BUYABLE_MODULES].sort(() => Math.random() - 0.5);
-    const options = pool.slice(0, 3);
+    const ownedMergeable = [
+      ...new Set(
+        state.playerShip
+          .getAliveCells()
+          .filter((c) => c.type !== 'core' && c.type !== 'corridor' && ROOM_TYPES[c.type].mergeable)
+          .map((c) => c.type)
+      )
+    ];
+
+    const options = [];
+    // 槽位 1：定向保底流派并舱件！
+    if (ownedMergeable.length > 0) {
+      options.push(ownedMergeable[Math.floor(Math.random() * ownedMergeable.length)]);
+    }
+    // 槽位 2：主力输出/蜂群件
+    const offensivePool = ['laser', 'missile', 'tesla', 'drone_bay'].filter((m) => !options.includes(m));
+    if (offensivePool.length > 0) {
+      options.push(offensivePool[Math.floor(Math.random() * offensivePool.length)]);
+    }
+    // 槽位 3：防御/续航/动线件
+    const supportPool = ['shield', 'bot_bay', 'reactor', 'maglev'].filter((m) => !options.includes(m));
+    if (supportPool.length > 0) {
+      options.push(supportPool[Math.floor(Math.random() * supportPool.length)]);
+    }
+    while (options.length < 3) {
+      const rem = ALL_BUYABLE_MODULES.filter((m) => !options.includes(m));
+      if (rem.length === 0) break;
+      options.push(rem[Math.floor(Math.random() * rem.length)]);
+    }
 
     overlayLayer.classList.remove('hidden');
     let cardsHtml = '';
     options.forEach((mId) => {
       const cfg = ROOM_TYPES[mId];
-      const canMerge = cfg.mergeable && ownedTypes.has(mId);
+      const canMerge = cfg.mergeable && ownedMergeable.includes(mId);
       cardsHtml += `
         <button class="draft-card ${canMerge ? 'synergy' : ''}" data-pick-mod="${mId}">
           <div class="d-top">
             <span class="d-icon">${cfg.icon}</span>
             <div style="flex:1;">
               <div class="d-name">${cfg.name} <span class="d-tag">${cfg.tag || '模块'}</span></div>
-              ${canMerge ? '<div class="d-synergy">✨ 船上已有同类舱室 · 放入即触发 n+n 并舱！</div>' : ''}
+              ${canMerge ? '<div class="d-synergy">✨ 流派契合 · 放入即与现有舱室 n+n 并舱升级！</div>' : ''}
             </div>
           </div>
           <div class="d-desc">${cfg.desc}</div>
@@ -1057,22 +1192,22 @@
     overlayLayer.innerHTML = `
       <div class="modal-card">
         <div class="tag-row">
-          <span class="mini-tag" style="color:#42f59b;border-color:#42f59b;">🏆 战斗大捷</span>
+          <span class="mini-tag" style="color:#42f59b;border-color:#42f59b;">🏆 激战胜利</span>
           <span class="mini-tag" style="color:#ffd166;border-color:#ffd166;">🔩 +${rewardScrap} 废料</span>
           <span class="mini-tag">💥 击落 ${state.killCount} 敌机</span>
         </div>
-        <h2>击溃【${defeatedName}】！三选一缴获舱室</h2>
-        <p style="margin-bottom:10px;">挑选 1 座新功能舱装入背包，返回船坞拖进大船体即可生效！</p>
+        <h2>击溃【${defeatedName}】！三选一强化流派</h2>
+        <p style="margin-bottom:10px;">优先叠加同类舱室形成 <strong>×2/×3 大并舱</strong>，或直接折现废料回船坞扩建甲板！</p>
         <div class="draft-list">${cardsHtml}</div>
-        <button id="btn-skip-draft" class="btn-choice" style="text-align:center;margin-top:4px;opacity:0.8;">
-          <span>🔩 折现不要模块（改为 +35 废料）</span>
+        <button id="btn-skip-draft" class="btn-choice" style="text-align:center;margin-top:4px;opacity:0.88;">
+          <span>🔩 折现不要模块（改为 +35 废料去扩建船体！）</span>
         </button>
       </div>
     `;
 
     const finish = () => {
       if (grantRelicAfter) {
-        openRelicDraftOverlay('⚡ 精英连胜奖励 · 三选一超频芯片');
+        openRelicDraftOverlay('⚡ 精英连胜奖励 · 三选一流派芯片');
       } else {
         state.mode = 'dock';
         hideOverlay();
@@ -1095,6 +1230,7 @@
     document.getElementById('btn-skip-draft').onclick = () => {
       state.scrap += 35;
       SFX.coin();
+      addCommLog('🔩 废料折现', '#ffd166', '将战利品折算为 +35 废料，准备扩建船体！');
       finish();
     };
   }
@@ -1134,10 +1270,10 @@
     overlayLayer.innerHTML = `
       <div class="modal-card">
         <div class="tag-row">
-          <span class="mini-tag" style="color:#ffbe3b;border-color:#ffbe3b;">⚡ ROGUELIKE 构筑芯片</span>
+          <span class="mini-tag" style="color:#ffbe3b;border-color:#ffbe3b;">⚡ 核心流派芯片</span>
         </div>
         <h2>${title}</h2>
-        <p style="margin-bottom:10px;">永久装备 1 枚超频芯片，深度强化你的蜂群 / 弹幕 / 跑图流派！</p>
+        <p style="margin-bottom:10px;">永久装备 1 枚构筑芯片，质变你的核心流派！</p>
         <div class="draft-list">${cardsHtml}</div>
       </div>
     `;
@@ -1156,13 +1292,19 @@
   function openStationOverlay() {
     state.mode = 'station';
     renderBottomBar();
-    const shuffled = [...ALL_BUYABLE_MODULES].sort(() => Math.random() - 0.5).slice(0, 6);
+    // 精选 4 件在售核心舱室 + 2 名可选船员（不杂乱！）
+    const shuffled = [...ALL_BUYABLE_MODULES].sort(() => Math.random() - 0.5).slice(0, 4);
     const availableRelics = Object.keys(RELICS).filter((id) => !state.relics.includes(id));
     const saleRelicId = availableRelics.length > 0 ? availableRelics[Math.floor(Math.random() * availableRelics.length)] : null;
     let soldRelic = false;
 
     const drawShop = () => {
-      const missingCrew = CREW_RECRUIT_ORDER.find((id) => !state.crew.some((c) => c.templateId === id));
+      const ownedCrew = new Set(state.crew.map((c) => c.templateId));
+      const recruitCandidates =
+        state.crew.length < MAX_CREW
+          ? ALL_CREW_IDS.filter((id) => !ownedCrew.has(id)).slice(0, 2)
+          : [];
+
       let itemsHtml = '';
       shuffled.forEach((mId) => {
         const cfg = ROOM_TYPES[mId];
@@ -1178,15 +1320,25 @@
 
       const canHeal = state.scrap >= 20;
       const canFuel = state.scrap >= 15;
-      const canCrew = missingCrew && state.scrap >= 42;
       const relicCfg = saleRelicId && !soldRelic ? RELICS[saleRelicId] : null;
       const canRelic = relicCfg && state.scrap >= 55;
+
+      const crewHtml = recruitCandidates
+        .map((cid) => {
+          const t = CREW_TEMPLATES[cid];
+          const ok = state.scrap >= 45;
+          return `<button class="btn-choice" data-buy-crew="${cid}" style="border-color:${t.color};${ok ? '' : 'opacity:0.45;'}">
+            <span>✨ 招募：${t.emoji} ${t.name}（${t.role}）· 🔩 45</span>
+            <small>★ ${t.perkTag}</small>
+          </button>`;
+        })
+        .join('');
 
       overlayLayer.classList.remove('hidden');
       overlayLayer.innerHTML = `
         <div class="modal-card" style="margin:0;">
-          <h2>🛠️ ${ZONES[state.zoneIdx].name} · 黑市改装坞</h2>
-          <p style="margin-bottom:8px;">采购新武器、蜂巢、工蜂站、船员与芯片，关闭商店后直接拖进大船体！</p>
+          <h2>🛠️ ${ZONES[state.zoneIdx].name} · 精炼改装坞</h2>
+          <p style="margin-bottom:8px;">挑最契合流派的舱室并舱，别忘了留废料回船坞点 🔒 扩建新甲板！</p>
           <div class="shop-list">${itemsHtml}</div>
           <div class="shop-list">
             <div class="shop-item ${canHeal ? '' : 'disabled'}" id="buy-heal">
@@ -1196,27 +1348,20 @@
             </div>
             <div class="shop-item ${canFuel ? '' : 'disabled'}" id="buy-fuel">
               <div class="s-head">⛽ 补给 4 燃料</div>
-              <div class="s-desc">确保能顺利跃迁至深空星域</div>
+              <div class="s-desc">确保持续跃迁不耗核心血</div>
               <div class="s-price">🔩 15 废料</div>
             </div>
           </div>
           ${
             relicCfg
               ? `<button class="btn-choice" id="buy-relic" style="border-color:${relicCfg.color};${canRelic ? '' : 'opacity:0.45;'}">
-                  <span>⚡ 限量芯片：${relicCfg.icon} ${relicCfg.name}（🔩 55 废料）</span>
+                  <span>⚡ 限量芯片：${relicCfg.icon} ${relicCfg.name}（🔩 55）</span>
                   <small>${relicCfg.desc}</small>
                 </button>`
               : ''
           }
-          ${
-            missingCrew
-              ? `<button class="btn-choice" id="buy-crew" style="border-color:#ffbe3b;${canCrew ? '' : 'opacity:0.45;'}">
-                  <span>✨ 招募新船员：${CREW_TEMPLATES[missingCrew].emoji} ${CREW_TEMPLATES[missingCrew].name}（${CREW_TEMPLATES[missingCrew].role}）· 🔩 42</span>
-                  <small>★ ${CREW_TEMPLATES[missingCrew].perkTag} — ${CREW_TEMPLATES[missingCrew].desc}</small>
-                </button>`
-              : ''
-          }
-          <button id="btn-leave-shop" class="btn-primary">🛠️ 返回船坞拖放模块</button>
+          ${crewHtml}
+          <button id="btn-leave-shop" class="btn-primary">🛠️ 返回船坞扩建 / 装舱</button>
         </div>
       `;
 
@@ -1263,17 +1408,16 @@
         };
       }
 
-      const crewBtn = document.getElementById('buy-crew');
-      if (crewBtn) {
-        crewBtn.onclick = () => {
-          if (state.scrap < 42) return;
-          state.scrap -= 42;
-          recruitNextCrew();
+      overlayLayer.querySelectorAll('[data-buy-crew]').forEach((btn) => {
+        btn.onclick = () => {
+          if (state.scrap < 45 || state.crew.length >= MAX_CREW) return;
+          state.scrap -= 45;
+          recruitCrewById(btn.dataset.buyCrew);
           SFX.merge();
           updateHUD();
           drawShop();
         };
-      }
+      });
 
       document.getElementById('btn-leave-shop').onclick = () => {
         state.mode = 'dock';
@@ -1299,21 +1443,21 @@
         ? '✨ 真结局：摇篮方舟苏醒'
         : '🏆 结局：归零主脑坠落';
       const body = perfect
-        ? '集齐全部 4 块远古黑匣子密钥，你不仅瓦解了「归零架构师」，更彻底唤醒了母星「摇篮-0」的远古方舟引擎！无数蜂群小弟与动物船员在重燃的恒星金光下欢呼，母星正式迈入星际黄金纪元！'
+        ? `你驾驭亲手扩建至 ${state.playerShip.hullMask.size} 格的【${state.shipConfig.name}】击碎了「归零架构师」，并上传全部 4 块黑匣子密钥唤醒了摇篮方舟引擎，母星太阳重燃金光！`
         : trueEnding
-        ? '随着「归零架构师」在静默之眼中解体，你上传了收集到的远古黑匣子密钥。失控的星体虹吸彻底逆转——母星「摇篮-0」的太阳重新燃起耀眼金光！'
-        : '你凭借亲手打造的 38 格钢铁蜂群母舰轰碎了「归零架构师」，母星太阳停止了熄灭！下次多收集真相碎片解锁完整秘密吧！';
+        ? `随着「归零架构师」解体，你逆转了星体虹吸协议——母星「摇篮-0」的太阳重新燃起耀眼金光！`
+        : `你凭借亲手从小艇扩建而成的钢铁战舰硬刚击碎了「归零架构师」！下次收集更多线索解锁完整真相吧！`;
 
       overlayLayer.innerHTML = `
         <div class="modal-card">
           <div class="tag-row">
             <span class="mini-tag" style="color:#42f59b;border-color:#42f59b;">🏆 远征成功</span>
-            <span class="mini-tag" style="color:#d8a6ff;border-color:#d8a6ff;">🧩 线索 ${state.clues}/4</span>
-            <span class="mini-tag" style="color:#ffd166;border-color:#ffd166;">⚡ 芯片 ${state.relics.length} 枚</span>
+            <span class="mini-tag" style="color:#7ceeff;border-color:#7ceeff;">🚢 ${state.playerShip.hullMask.size}/38 格</span>
+            <span class="mini-tag" style="color:#d8a6ff;border-color:#d8a6ff;">🧩 ${state.clues}/4</span>
           </div>
           <h2>${title}</h2>
           <p>${body}</p>
-          <button id="btn-replay" class="btn-primary">🔄 再开一局 · 尝试不同蜂群/弹幕流派</button>
+          <button id="btn-replay" class="btn-primary">🔄 再开一局 · 换一艘初始舰挑战</button>
         </div>
       `;
       triggerBanter('victory', null, true);
@@ -1323,10 +1467,10 @@
           <div class="tag-row">
             <span class="mini-tag" style="color:#ff3e7f;border-color:#ff3e7f;">💥 舰桥核心失守</span>
           </div>
-          <h2>远征中断……</h2>
-          <p>舰桥在剧烈火光中失去了压力，但紧急救生信标已把黑匣子发回母星轨道港。下一艘远征舰会带着你的经验启航！</p>
-          <p style="font-size:12px;color:#ffbe3b;">小贴士：多拼 🐝 蜂群无人机坞 + 🤖 小弟工蜂站，让一堆小弟帮你打怪捡废料修船；相同舱室紧贴还能 n+n 并舱翻倍！</p>
-          <button id="btn-replay" class="btn-primary">🔄 返回母星重新启航</button>
+          <h2>远征折戟……</h2>
+          <p>高压火力击穿了舰桥核心！紧急黑匣子已回传母星轨道港，下一艘远征舰会带着你的战术经验再次出征。</p>
+          <p style="font-size:12px;color:#ffbe3b;">破局提示：看到敌机/旗舰拉出 <strong>红色蓄力死光线</strong> 时立刻点它 🎯 集火打断！前期优先扩建关键格并凑出 ×2 并舱！</p>
+          <button id="btn-replay" class="btn-primary">🔄 重选初始舰再次挑战</button>
         </div>
       `;
     }
@@ -1335,13 +1479,13 @@
   }
 
   // ============================================================
-  // 太空蜂群小弟系统（攻击蜂 / 拾荒蜂 / 护卫蜂 / 自爆蜂）
+  // 太空蜂群小弟系统（攻击蜂 / 护卫防空蜂 / 拾荒蜂 / 自爆突击蜂）
   // ============================================================
   const DRONE_ROLES = {
-    attacker: { icon: '🐝', color: '#ffd166', speed: 170, fireCd: 0.95, dmg: 9 },
-    salvager: { icon: '🧲', color: '#38e8ff', speed: 205, fireCd: 1.5, dmg: 6 },
-    interceptor: { icon: '🛡️', color: '#42f59b', speed: 160, fireCd: 0.72, dmg: 12 },
-    bomber: { icon: '💥', color: '#ff7847', speed: 215, fireCd: 99, dmg: 40 }
+    attacker: { icon: '🐝', color: '#ffd166', speed: 175, fireCd: 0.95, dmg: 10 },
+    salvager: { icon: '🧲', color: '#38e8ff', speed: 210, fireCd: 1.5, dmg: 7 },
+    interceptor: { icon: '🛡️', color: '#42f59b', speed: 165, fireCd: 0.68, dmg: 14 },
+    bomber: { icon: '💥', color: '#ff7847', speed: 220, fireCd: 99, dmg: 44 }
   };
 
   function getMaxAllyDrones() {
@@ -1355,6 +1499,7 @@
       }
     }
     if (cap > 0) {
+      if (state.shipId === 'hive') cap += 1;
       if (state.crew.some((c) => c.templateId === 'shiba')) cap += 2;
       if (hasRelic('hive_queen')) cap += 2;
     }
@@ -1370,19 +1515,17 @@
       color: temporary ? '#ffe066' : cfg.color,
       x,
       y,
-      vx: (Math.random() - 0.5) * 60,
-      vy: -70 - Math.random() * 40,
       speed: cfg.speed,
       fireCd: cfg.fireCd,
       fireTimer: 0.35 + Math.random() * 0.4,
       dmg: cfg.dmg,
       phase: Math.random() * Math.PI * 2,
       temporary,
-      life: temporary ? 9.5 : 9999,
+      life: temporary ? 9.0 : 9999,
       beamTarget: null,
       beamTimer: 0
     });
-    spawnParticles(x, y, cfg.color, 6, 55);
+    spawnParticles(x, y, cfg.color, 5, 50);
   }
 
   function updateAllyDrones(dt) {
@@ -1390,8 +1533,15 @@
     const shibaManned = state.playerShip.groups.some(
       (g) => g.type === 'drone_bay' && g.mannedBy.some((m) => m.templateId === 'shiba')
     );
-    const speedMult = (hasRelic('hive_queen') ? 1.25 : 1.0) * (state.overdriveTimer > 0 ? 1.35 : 1.0);
-    const fireMult = (shibaManned ? 1.45 : 1.0) * (hasRelic('hive_queen') ? 1.25 : 1.0) * (state.overdriveTimer > 0 ? 1.55 : 1.0);
+    const speedMult =
+      (state.shipId === 'hive' ? 1.12 : 1.0) *
+      (hasRelic('hive_queen') ? 1.25 : 1.0) *
+      (state.overdriveTimer > 0 ? 1.35 : 1.0);
+    const fireMult =
+      (state.shipId === 'hive' ? 1.12 : 1.0) *
+      (shibaManned ? 1.45 : 1.0) *
+      (hasRelic('hive_queen') ? 1.25 : 1.0) *
+      (state.overdriveTimer > 0 ? 1.55 : 1.0);
 
     for (const d of state.allyDrones) {
       d.phase += dt * 4.5;
@@ -1406,7 +1556,6 @@
 
       const spd = d.speed * speedMult;
 
-      // 1. 拾荒打捞蜂：优先飞向漂浮废料晶体并牵引回船！
       if (d.role === 'salvager') {
         const drop = state.scrapDrops.find((sd) => !sd.collected);
         if (drop) {
@@ -1424,10 +1573,9 @@
         }
       }
 
-      // 2. 铁壁护卫蜂：在船头前方巡逻，拦截来袭飞弹、陨石与自爆敌机！
       if (d.role === 'interceptor') {
         const patrolX = W * 0.5 + Math.sin(d.phase * 0.7) * (W * 0.34);
-        const patrolY = pLayout.oy - 32 + Math.cos(d.phase * 1.1) * 14;
+        const patrolY = pLayout.oy - 28 + Math.cos(d.phase * 1.1) * 12;
         const dx = patrolX - d.x;
         const dy = patrolY - d.y;
         const dist = Math.max(1, Math.hypot(dx, dy));
@@ -1443,7 +1591,7 @@
             d.fireTimer = d.fireCd;
             proj.dead = true;
             spawnParticles(proj.x, proj.y, '#42f59b', 7, 70);
-            addFloatingText(proj.x, proj.y - 6, '护卫拦截!', '#42f59b');
+            addFloatingText(proj.x, proj.y - 6, '拦截!', '#42f59b');
             state.particles.push({
               beam: true,
               x1: d.x,
@@ -1477,7 +1625,6 @@
         continue;
       }
 
-      // 3. 自爆突击蜂：直扑最肉敌人或敌舰咽喉舱轰然自爆！
       if (d.role === 'bomber') {
         const tgt = pickPlayerTarget({ x: d.x, y: d.y });
         if (tgt) {
@@ -1496,26 +1643,26 @@
           const dist = Math.max(1, Math.hypot(dx, dy));
           d.x += (dx / dist) * spd * dt;
           d.y += (dy / dist) * spd * dt;
-          if (Math.random() < 0.45) spawnParticles(d.x, d.y, '#ff7847', 1, 20);
+          if (Math.random() < 0.4) spawnParticles(d.x, d.y, '#ff7847', 1, 20);
           if (dist < 18) {
             d.dead = true;
             SFX.explode();
-            spawnParticles(tx, ty, '#ff7847', 18, 120);
+            spawnParticles(tx, ty, '#ff7847', 16, 115);
             state.particles.push({
               ring: true,
               x: tx,
               y: ty,
               r: 8,
-              maxR: 62,
+              maxR: 60,
               color: '#ff7847',
-              life: 0.3,
-              maxLife: 0.3
+              life: 0.28,
+              maxLife: 0.28
             });
             if (tgt.kind === 'swarm') {
-              damageSwarmEnemy(tgt.unit, d.dmg, '#ff7847');
+              damageSwarmEnemy(tgt.unit, d.dmg, '#ff7847', true);
               for (const other of [...state.swarmEnemies]) {
-                if (other !== tgt.unit && other.hp > 0 && Math.hypot(other.x - tx, other.y - ty) <= 62) {
-                  damageSwarmEnemy(other, Math.round(d.dmg * 0.65), '#ff9b42');
+                if (other !== tgt.unit && other.hp > 0 && Math.hypot(other.x - tx, other.y - ty) <= 60) {
+                  damageSwarmEnemy(other, Math.round(d.dmg * 0.6), '#ff9b42');
                 }
               }
             } else if (state.enemyShip) {
@@ -1528,7 +1675,7 @@
                 damage: d.dmg,
                 shieldMult: 1,
                 bypassShield: true,
-                fireChance: 0.55,
+                fireChance: 0.5,
                 color: '#ff7847'
               });
             }
@@ -1537,21 +1684,20 @@
         }
       }
 
-      // 4. 蜂刺攻击蜂（以及空闲时的拾荒蜂）：绕敌盘旋并高频齐射！
       const tgt = pickPlayerTarget({ x: d.x, y: d.y });
       if (tgt) {
         let tx, ty;
         if (tgt.kind === 'swarm') {
           tx = tgt.unit.x + Math.cos(d.phase) * 44;
-          ty = tgt.unit.y + 42 + Math.sin(d.phase) * 20;
+          ty = tgt.unit.y + 40 + Math.sin(d.phase) * 18;
         } else {
           const el = getEnemyLayout();
           const pt = el ? cellCenter(el, tgt.cell.x, tgt.cell.y) : { x: W / 2, y: 100 };
           tx = pt.x + Math.cos(d.phase) * 46;
-          ty = pt.y + 52 + Math.sin(d.phase) * 18;
+          ty = pt.y + 50 + Math.sin(d.phase) * 16;
         }
         tx = Math.max(20, Math.min(W - 20, tx));
-        ty = Math.max(48, Math.min(pLayout.oy - 20, ty));
+        ty = Math.max(48, Math.min(pLayout.oy - 18, ty));
         const dx = tx - d.x;
         const dy = ty - d.y;
         const dist = Math.max(1, Math.hypot(dx, dy));
@@ -1575,7 +1721,7 @@
               shieldMult: 1.4,
               bypassShield: false,
               color: d.color,
-              radius: 2.4
+              radius: 2.3
             });
           } else if (state.enemyShip) {
             const el = getEnemyLayout();
@@ -1593,14 +1739,13 @@
               shieldMult: 1.4,
               bypassShield: false,
               color: d.color,
-              radius: 2.4
+              radius: 2.3
             });
           }
         }
       } else {
-        // 无敌人时在母舰上方编队盘旋护航
-        const idleX = W * 0.5 + Math.cos(d.phase * 0.8) * 115;
-        const idleY = pLayout.oy - 45 + Math.sin(d.phase * 1.2) * 18;
+        const idleX = W * 0.5 + Math.cos(d.phase * 0.8) * 105;
+        const idleY = pLayout.oy - 40 + Math.sin(d.phase * 1.2) * 16;
         const dx = idleX - d.x;
         const dy = idleY - d.y;
         const dist = Math.max(1, Math.hypot(dx, dy));
@@ -1613,13 +1758,13 @@
   }
 
   // ============================================================
-  // 舰内打工小弟系统（灭火仔 / 修船仔 / 搬电充能仔 / 安保仔）
+  // 舰内打工小弟系统（搬电仔 / 修船灭火仔 / 安保仔）
   // ============================================================
   const MINIBOT_ROLES = {
     chargebot: { icon: '⚡', color: '#ffd166', speed: 2.8, label: '搬电仔' },
-    fixbot: { icon: '🔧', color: '#5eead4', speed: 2.5, label: '修船仔' },
-    firebot: { icon: '🧯', color: '#fb923c', speed: 2.9, label: '灭火仔' },
-    guardbot: { icon: '⚔️', color: '#f472b6', speed: 2.6, label: '安保仔' }
+    fixbot: { icon: '🔧', color: '#5eead4', speed: 2.6, label: '修船仔' },
+    firebot: { icon: '🧯', color: '#fb923c', speed: 2.95, label: '灭火仔' },
+    guardbot: { icon: '⚔️', color: '#f472b6', speed: 2.65, label: '安保仔' }
   };
 
   function getMaxMiniBots() {
@@ -1659,12 +1804,12 @@
     const pShip = state.playerShip;
     const pLayout = getPlayerLayout();
     const speedBonus = (hasRelic('caffeine_dispenser') ? 1.4 : 1.0) * (hasRelic('hive_queen') ? 1.2 : 1.0);
+    const repairBonus = hasRelic('caffeine_dispenser') ? 1.25 : 1.0;
 
     for (const b of state.miniBots) {
       b.bobPhase += dt * 15;
       if (b.workCd > 0) b.workCd -= dt;
 
-      // 沿走廊移动
       if (b.path.length > 0) {
         const next = b.path[0];
         const tileNow = pShip.getCell(Math.round(b.x), Math.round(b.y));
@@ -1687,20 +1832,17 @@
       }
 
       const curCell = pShip.getCell(b.gx, b.gy);
-      // 任何打工小弟路过都能顺手解除 EMP 瘫痪！
       if (curCell && curCell.empTimer > 0) {
         curCell.empTimer = 0;
         const pt = cellCenter(pLayout, b.x, b.y);
         addFloatingText(pt.x, pt.y - 10, '🤖 小弟重启!', '#5eead4');
       }
 
-      // 分工干活！
-      // 优先检查当前格是否有机械虫 / 火 / 受损
       const roomBoarder = state.boarders.find((bd) => bd.gx === b.gx && bd.gy === b.gy);
       if (roomBoarder && (b.role === 'guardbot' || b.role === 'firebot')) {
         if (b.workCd <= 0) {
-          b.workCd = 0.5;
-          roomBoarder.hp -= b.role === 'guardbot' ? 20 : 10;
+          b.workCd = 0.48;
+          roomBoarder.hp -= b.role === 'guardbot' ? 22 : 12;
           const pt = cellCenter(pLayout, b.x, b.y);
           spawnParticles(pt.x, pt.y, '#f472b6', 5, 55);
         }
@@ -1708,7 +1850,7 @@
       }
 
       if (curCell && curCell.fire > 0 && (b.role === 'firebot' || b.role === 'fixbot')) {
-        curCell.fire = Math.max(0, curCell.fire - (b.role === 'firebot' ? 52 : 28) * dt);
+        curCell.fire = Math.max(0, curCell.fire - (b.role === 'firebot' ? 54 : 30) * repairBonus * dt);
         if (Math.random() < 0.25) {
           const pt = cellCenter(pLayout, b.x, b.y);
           spawnParticles(pt.x, pt.y, '#e2f1ff', 1, 28);
@@ -1717,14 +1859,13 @@
       }
 
       if (curCell && curCell.type !== 'corridor' && curCell.hp < curCell.maxHp && (b.role === 'fixbot' || b.role === 'firebot')) {
-        const healAmt = (b.role === 'fixbot' ? 22 : 12) * dt;
+        const healAmt = (b.role === 'fixbot' ? 22 : 12) * repairBonus * dt;
         const nextHp = Math.min(curCell.maxHp, curCell.hp + healAmt);
         if (curCell.type === 'core') pShip.syncCoreHp(nextHp);
         else curCell.hp = nextHp;
         continue;
       }
 
-      // ⚡ 搬电充能仔：从 2×2 核心抱起能量球 -> 冲进武器/蜂巢塞进去瞬充 +28%！
       if (b.role === 'chargebot') {
         if (!b.carryingEnergy) {
           if (curCell && curCell.type === 'core') {
@@ -1740,14 +1881,13 @@
           }
           continue;
         } else {
-          // 抱着电池找一个正在充能的武器/蜂巢舱！
           const curGroup = curCell ? pShip.groupMap.get(curCell.key) : null;
           if (curGroup && ROOM_TYPES[curGroup.type].cooldown && curGroup.type !== 'bot_bay' && curGroup.charge < 0.95) {
             curGroup.charge = Math.min(1, curGroup.charge + 0.3);
             b.carryingEnergy = false;
             const pt = cellCenter(pLayout, b.x, b.y);
-            spawnParticles(pt.x, pt.y, '#ffd166', 8, 65);
-            addFloatingText(pt.x, pt.y - 10, '⚡小弟装弹!', '#ffd166');
+            spawnParticles(pt.x, pt.y, '#ffd166', 7, 60);
+            addFloatingText(pt.x, pt.y - 10, '⚡小弟充能', '#ffd166');
             continue;
           }
           const weaponGroups = pShip.groups.filter(
@@ -1765,7 +1905,6 @@
         }
       }
 
-      // 其余工蜂按职责寻找下一个任务格
       let targetCell = null;
       if (b.role === 'guardbot' && state.boarders.length > 0) {
         const bd = state.boarders[0];
@@ -1788,14 +1927,14 @@
   }
 
   // ============================================================
-  // 漂浮废料晶体（拾荒蜂 + 真空芯片收集）
+  // 漂浮废料晶体
   // ============================================================
   function spawnScrapDrop(x, y, value) {
     state.scrapDrops.push({
       x,
       y,
-      vx: (Math.random() - 0.5) * 32,
-      vy: 18 + Math.random() * 20,
+      vx: (Math.random() - 0.5) * 30,
+      vy: 18 + Math.random() * 18,
       value,
       life: 14,
       collected: false
@@ -1809,7 +1948,7 @@
     const gain = Math.max(1, Math.round(drop.value * mult));
     state.scrap += gain;
     SFX.coin();
-    addFloatingText(fx, fy - 12, `+${gain}🔩`, '#ffd166');
+    addFloatingText(fx, fy - 10, `+${gain}🔩`, '#ffd166');
     updateHUD();
   }
 
@@ -1833,19 +1972,15 @@
         sd.x += sd.vx * dt;
         sd.y += sd.vy * dt;
         sd.vx *= 0.96;
-        if (sd.y >= pLayout.oy - 4) {
-          collectScrapDrop(sd, sd.x, sd.y);
-        }
+        if (sd.y >= pLayout.oy - 4) collectScrapDrop(sd, sd.x, sd.y);
       }
-      if (sd.life <= 0 && !sd.collected) {
-        collectScrapDrop(sd, sd.x, sd.y);
-      }
+      if (sd.life <= 0 && !sd.collected) collectScrapDrop(sd, sd.x, sd.y);
     }
     state.scrapDrops = state.scrapDrops.filter((sd) => !sd.collected);
   }
 
   // ============================================================
-  // 即时战斗系统：一舰战群敌 × 波次弹幕清屏 + 旗舰/Boss 结构拆翼
+  // 高压战斗系统：群敌波次 + 红线蓄力死光破招打断 + 旗舰拆翼
   // ============================================================
   function buildEnemyFlagship(tpl) {
     const cols = tpl.isBoss ? 7 : 5;
@@ -1867,8 +2002,8 @@
     state.waveBanner = {
       text: wave.title,
       sub: wave.flagship
-        ? '点击旗舰舱室 🎯 集火拆翼，全灭敌军获胜！'
-        : '蜂群小弟出击！全炮门自动扫射清屏 · 可点击敌机集火！',
+        ? '点击红光蓄力舱 🎯 打断死光 · 炸断咽喉格拆翼！'
+        : '点击红色蓄力炮艇 🎯 集火破招 · 拖拽船员 0.25x 慢动作救场！',
       timer: 2.1,
       maxTimer: 2.1
     };
@@ -1876,8 +2011,10 @@
 
     if (wave.flagship && !state.enemyShip) {
       state.enemyShip = buildEnemyFlagship(state.enemyTemplate);
+      state.enemyChargeTimer = 4.2;
+      state.enemyCharge = null;
       state.warpFlash = 0.45;
-      addCommLog('🚨 旗舰进场', '#ff3e7f', `【${state.enemyTemplate.name}】跃迁入场！炸断连接舱可令外翼直接解体！`);
+      addCommLog('🚨 旗舰进场', '#ff3e7f', `【${state.enemyTemplate.name}】跃迁入场！注意打断它的红色死光蓄力！`);
     } else if (idx === 0) {
       triggerBanter('swarmWave');
     }
@@ -1886,7 +2023,7 @@
   function spawnSwarmEnemy(typeId) {
     const cfg = SWARM_ENEMIES[typeId];
     if (!cfg) return;
-    const zoneScale = 1 + state.zoneIdx * 0.26;
+    const zoneScale = 1 + state.zoneIdx * 0.3;
     const hp = Math.round(cfg.hp * zoneScale);
     const hasFlagship = !!state.enemyShip;
 
@@ -1898,8 +2035,8 @@
     const cruiseY = hasFlagship
       ? 162 + Math.random() * 64
       : cfg.behavior === 'hover'
-      ? 68 + Math.random() * 62
-      : 82 + Math.random() * 102;
+      ? 68 + Math.random() * 58
+      : 80 + Math.random() * 98;
 
     let targetCell = null;
     if (cfg.behavior === 'kamikaze') {
@@ -1914,7 +2051,7 @@
       hp,
       maxHp: hp,
       radius: cfg.radius,
-      speed: cfg.speed * (1 + state.zoneIdx * 0.07),
+      speed: cfg.speed * (1 + state.zoneIdx * 0.08),
       color: cfg.color,
       scrap: cfg.scrap,
       behavior: cfg.behavior,
@@ -1925,15 +2062,63 @@
       targetCell,
       phase: Math.random() * Math.PI * 2,
       fireCd: cfg.fireCd || 999,
-      fireTimer: (cfg.fireCd || 999) * (0.45 + Math.random() * 0.55),
-      damage: Math.round((cfg.damage || 8) * (1 + state.zoneIdx * 0.14)),
+      fireTimer: (cfg.fireCd || 999) * (0.4 + Math.random() * 0.45),
+      damage: Math.round((cfg.damage || 10) * (1 + state.zoneIdx * 0.16)),
       fireChance: cfg.fireChance || 0,
       missile: !!cfg.missile,
       spawnsBoarder: !!cfg.spawnsBoarder,
       interceptable: !!cfg.interceptable,
+      canChargeBeam: !!cfg.canChargeBeam,
+      chargeCd: cfg.chargeCd || 7.5,
+      chargeReadyTimer: (cfg.chargeCd || 7.5) * (0.45 + Math.random() * 0.35),
+      beamDamage: Math.round((cfg.beamDamage || 48) * (1 + state.zoneIdx * 0.14)),
+      charging: null, // { targetCell, timer, maxTimer, dmgTaken, threshold }
+      stunTimer: 0,
       flashTimer: 0,
       slowTimer: 0,
       rot: Math.random() * Math.PI * 2
+    });
+  }
+
+  function fireRedDeathBeam(x1, y1, targetCell, damage, label = '☢️ 死光重击!') {
+    const pLayout = getPlayerLayout();
+    const dst = cellCenter(pLayout, targetCell.x, targetCell.y);
+    state.particles.push({
+      railBeam: true,
+      x1,
+      y1,
+      x2: dst.x,
+      y2: dst.y,
+      width: 14,
+      color: '#ff2255',
+      life: 0.42,
+      maxLife: 0.42
+    });
+    state.particles.push({
+      ring: true,
+      x: dst.x,
+      y: dst.y,
+      r: 8,
+      maxR: 54,
+      color: '#ff2255',
+      life: 0.34,
+      maxLife: 0.34
+    });
+    SFX.railgun();
+    triggerShake(0.28, 7.5);
+    addFloatingText(dst.x, dst.y - 16, label, '#ff3e7f', true);
+
+    resolveProjectileHit({
+      kind: 'death_beam',
+      fromEnemy: true,
+      tx: dst.x,
+      ty: dst.y,
+      targetCell,
+      damage,
+      shieldMult: 1.4,
+      bypassShield: false,
+      fireChance: 0.85,
+      color: '#ff2255'
     });
   }
 
@@ -1941,36 +2126,58 @@
     if (!unit || unit.hp <= 0) return;
     unit.hp -= dmg;
     unit.flashTimer = 0.12;
-    spawnParticles(unit.x, unit.y, color, isCrit ? 10 : 6, isCrit ? 95 : 75);
-    addFloatingText(unit.x, unit.y - 10, isCrit ? `💥${Math.round(dmg)}!` : `-${Math.round(dmg)}`, isCrit ? '#ffbe3b' : color);
+    spawnParticles(unit.x, unit.y, color, isCrit ? 9 : 4, isCrit ? 90 : 65);
+    if (isCrit || dmg >= 16) {
+      addFloatingText(unit.x, unit.y - 10, isCrit ? `💥${Math.round(dmg)}!` : `-${Math.round(dmg)}`, isCrit ? '#ffbe3b' : color, isCrit);
+    }
+
+    // ☢️ 破招打断检测：对正在拉红线蓄力的敌机打出足够伤害直接破招眩晕！
+    if (unit.charging && unit.hp > 0) {
+      unit.charging.dmgTaken += dmg;
+      if (unit.charging.dmgTaken >= unit.charging.threshold) {
+        unit.charging = null;
+        unit.stunTimer = 2.6;
+        unit.chargeReadyTimer = unit.chargeCd;
+        state.overdriveCharge = Math.min(100, state.overdriveCharge + 16);
+        SFX.merge();
+        spawnParticles(unit.x, unit.y, '#38e8ff', 16, 110);
+        addFloatingText(unit.x, unit.y - 20, '💥 破招打断! +16%过载', '#42f59b', true);
+        triggerBanter('interrupt');
+      }
+    }
 
     if (unit.hp <= 0) {
+      if (unit.charging) {
+        state.overdriveCharge = Math.min(100, state.overdriveCharge + 12);
+        addFloatingText(unit.x, unit.y - 20, '💥 击杀打断!', '#42f59b', true);
+        triggerBanter('interrupt');
+        unit.charging = null;
+      }
       unit.hp = 0;
       state.killCount += 1;
       state.comboCount = state.comboTimer > 0 ? state.comboCount + 1 : 1;
-      state.comboTimer = 2.6;
-      state.overdriveCharge = Math.min(100, state.overdriveCharge + 7);
+      state.comboTimer = 2.5;
+      state.overdriveCharge = Math.min(100, state.overdriveCharge + 6);
       if (state.focusSwarmId === unit.id) state.focusSwarmId = null;
 
-      // 废废被动：30% 概率双倍废料晶体掉落！
       const hasRaccoon = state.crew.some((c) => c.templateId === 'raccoon');
       const bonusDouble = hasRaccoon && Math.random() < 0.3;
       spawnScrapDrop(unit.x, unit.y, unit.scrap * (bonusDouble ? 2 : 1));
 
       SFX.pop();
-      spawnParticles(unit.x, unit.y, unit.color, 14, 115);
+      spawnParticles(unit.x, unit.y, unit.color, 13, 110);
       state.particles.push({
         ring: true,
         x: unit.x,
         y: unit.y,
         r: 4,
-        maxR: unit.radius * 2.1,
+        maxR: unit.radius * 2.0,
         color: unit.color,
         life: 0.24,
         maxLife: 0.24
       });
       if (state.comboCount >= 3) {
-        addFloatingText(unit.x, unit.y - 28, `🔥 ${state.comboCount}连破!`, '#ffbe3b');
+        addFloatingText(unit.x, unit.y - 28, `🔥 ${state.comboCount}连破!`, '#ffbe3b', true);
       }
     }
   }
@@ -1981,7 +2188,7 @@
       if (state.spawnTimer <= 0) {
         const nextType = state.spawnQueue.shift();
         spawnSwarmEnemy(nextType);
-        state.spawnTimer = 0.5 + Math.random() * 0.34;
+        state.spawnTimer = 0.45 + Math.random() * 0.3;
       }
     }
 
@@ -1989,9 +2196,9 @@
       const eCore = state.enemyShip.getCore();
       if (eCore && !eCore.destroyed) {
         state.bossEscortTimer -= dt;
-        if (state.bossEscortTimer <= 0 && state.swarmEnemies.length < 6) {
-          state.bossEscortTimer = 8.5;
-          state.spawnQueue.push('monolith_orb', 'kamikaze', 'scout', 'kamikaze');
+        if (state.bossEscortTimer <= 0 && state.swarmEnemies.length < 5) {
+          state.bossEscortTimer = 7.8;
+          state.spawnQueue.push('monolith_orb', 'kamikaze', 'scout');
           state.spawnTimer = 0.2;
         }
       }
@@ -2003,6 +2210,10 @@
       if (u.hp <= 0) continue;
       if (u.flashTimer > 0) u.flashTimer -= dt;
       if (u.slowTimer > 0) u.slowTimer -= dt;
+      if (u.stunTimer > 0) {
+        u.stunTimer -= dt;
+        continue;
+      }
       const slowMult = u.slowTimer > 0 ? 0.42 : 1.0;
 
       u.phase += dt * 2.8 * slowMult;
@@ -2017,7 +2228,7 @@
           const dx = dst.x - u.x;
           const dy = dst.y - u.y;
           const dist = Math.max(1, Math.hypot(dx, dy));
-          const accel = dist < 130 ? 1.35 : 1.0;
+          const accel = dist < 135 ? 1.4 : 1.0;
           u.x += (dx / dist) * u.speed * accel * slowMult * dt;
           u.y += (dy / dist) * u.speed * accel * slowMult * dt;
           u.rot = Math.atan2(dy, dx) - Math.PI / 2;
@@ -2030,7 +2241,7 @@
               x: dst.x,
               y: dst.y,
               r: 6,
-              maxR: 38,
+              maxR: 40,
               color: u.color,
               life: 0.28,
               maxLife: 0.28
@@ -2042,7 +2253,7 @@
               ty: dst.y,
               targetCell: u.targetCell,
               damage: u.damage,
-              shieldMult: 1.2,
+              shieldMult: 1.25,
               bypassShield: false,
               fireChance: u.fireChance,
               color: u.color
@@ -2055,17 +2266,51 @@
       if (u.y < u.cruiseY) {
         u.y += Math.min(u.cruiseY - u.y, u.speed * 1.45 * slowMult * dt);
       } else {
-        const swayAmp = u.behavior === 'strafe' ? 68 : 34;
+        const swayAmp = u.charging ? 12 : u.behavior === 'strafe' ? 68 : 34;
         const targetX = Math.max(30, Math.min(W - 30, u.anchorX + Math.sin(u.phase) * swayAmp));
         const dx = targetX - u.x;
         u.x += Math.sign(dx) * Math.min(Math.abs(dx), u.speed * slowMult * dt);
-        u.y = u.cruiseY + Math.cos(u.phase * 1.4) * 7;
+        u.y = u.cruiseY + Math.cos(u.phase * 1.4) * 6;
       }
 
       if (u.y >= u.cruiseY - 12) {
+        // ☢️ 红线蓄力死光状态机！
+        if (u.charging) {
+          if (!u.charging.targetCell || u.charging.targetCell.destroyed) {
+            u.charging.targetCell = pickTargetCell(state.playerShip, false);
+          }
+          u.charging.timer -= dt * slowMult;
+          if (u.charging.timer <= 0 && u.charging.targetCell) {
+            fireRedDeathBeam(u.x, u.y + u.radius, u.charging.targetCell, u.beamDamage, '☢️ 死光命中!');
+            u.charging = null;
+            u.chargeReadyTimer = u.chargeCd;
+          }
+          continue;
+        }
+
+        if (u.canChargeBeam) {
+          u.chargeReadyTimer -= dt * slowMult;
+          if (u.chargeReadyTimer <= 0) {
+            const targetCell = pickTargetCell(state.playerShip, false);
+            if (targetCell) {
+              u.charging = {
+                targetCell,
+                timer: 3.6,
+                maxTimer: 3.6,
+                dmgTaken: 0,
+                threshold: Math.max(24, Math.round(u.maxHp * 0.36))
+              };
+              SFX.wave();
+              addFloatingText(u.x, u.y - 18, '⚠️ 死光蓄力!快集火!', '#ff3e7f', true);
+              triggerBanter('chargeWarn');
+              continue;
+            }
+          }
+        }
+
         u.fireTimer -= dt * slowMult;
         if (u.fireTimer <= 0) {
-          u.fireTimer = u.fireCd * (0.85 + Math.random() * 0.3);
+          u.fireTimer = u.fireCd * (0.82 + Math.random() * 0.28);
           if (u.spawnsBoarder && state.boarders.length < 2) {
             spawnBoarder();
           } else {
@@ -2080,13 +2325,13 @@
                 tx: endPt.x,
                 ty: endPt.y,
                 targetCell,
-                speed: u.missile ? 195 : 340,
+                speed: u.missile ? 210 : 360,
                 damage: u.damage,
                 shieldMult: u.missile ? 1 : 1.35,
                 bypassShield: u.missile,
-                fireChance: u.fireChance || (u.missile ? 0.35 : 0),
+                fireChance: u.fireChance || (u.missile ? 0.42 : 0),
                 color: u.missile ? '#ff5938' : u.type === 'solar_wisp' ? '#ff8822' : '#ff3e7f',
-                radius: u.missile ? 4.8 : 2.8,
+                radius: u.missile ? 4.8 : 2.9,
                 interceptable: u.missile
               });
               if (u.missile) SFX.missile();
@@ -2097,6 +2342,59 @@
     }
 
     state.swarmEnemies = state.swarmEnemies.filter((u) => u.hp > 0);
+  }
+
+  // 旗舰 / Boss 周期性红色死光蓄力！
+  function updateEnemyFlagshipCharge(dt) {
+    const eShip = state.enemyShip;
+    const tpl = state.enemyTemplate;
+    if (!eShip || !tpl || !tpl.chargeInterval) return;
+
+    if (state.enemyCharge) {
+      const ch = state.enemyCharge;
+      if (ch.sourceCell.destroyed) {
+        state.enemyCharge = null;
+        state.enemyChargeTimer = tpl.chargeInterval;
+        state.overdriveCharge = Math.min(100, state.overdriveCharge + 18);
+        addFloatingText(W / 2, 110, '💥 摧毁蓄力舱！死光打断！', '#42f59b', true);
+        triggerBanter('interrupt');
+        return;
+      }
+      if (!ch.targetCell || ch.targetCell.destroyed) {
+        ch.targetCell = pickTargetCell(state.playerShip, false);
+      }
+      ch.timer -= dt;
+      if (ch.timer <= 0 && ch.targetCell) {
+        const eLayout = getEnemyLayout();
+        const srcPt = cellCenter(eLayout, ch.sourceCell.x, ch.sourceCell.y);
+        fireRedDeathBeam(srcPt.x, srcPt.y, ch.targetCell, ch.beamDamage, '☢️ 旗舰毁灭死光!');
+        state.enemyCharge = null;
+        state.enemyChargeTimer = tpl.chargeInterval;
+      }
+      return;
+    }
+
+    state.enemyChargeTimer -= dt;
+    if (state.enemyChargeTimer <= 0) {
+      const candidates = eShip.getAliveCells().filter((c) => ['laser', 'missile', 'tesla', 'core'].includes(c.type));
+      const src = candidates[Math.floor(Math.random() * candidates.length)];
+      const dst = pickTargetCell(state.playerShip, false);
+      if (src && dst) {
+        state.enemyCharge = {
+          sourceCell: src,
+          targetCell: dst,
+          timer: 3.8,
+          maxTimer: 3.8,
+          dmgTaken: 0,
+          threshold: 34 + state.zoneIdx * 8,
+          beamDamage: tpl.beamDamage || 55
+        };
+        SFX.wave();
+        const srcPt = cellCenter(getEnemyLayout(), src.x, src.y);
+        addFloatingText(srcPt.x, srcPt.y - 16, '☢️ 旗舰蓄力!点我打断!', '#ff3e7f', true);
+        triggerBanter('chargeWarn');
+      }
+    }
   }
 
   function startBattleForZone(zoneIdx, isBoss) {
@@ -2120,6 +2418,8 @@
 
     state.enemyTemplate = tpl;
     state.enemyShip = isBoss ? buildEnemyFlagship(tpl) : null;
+    state.enemyChargeTimer = 5.2;
+    state.enemyCharge = null;
     state.focusEnemyKey = null;
     state.focusSwarmId = null;
     state.swarmEnemies = [];
@@ -2127,12 +2427,12 @@
     state.miniBots = [];
     state.scrapDrops = [];
     state.waveList = isBoss
-      ? [{ title: '👑 FINAL BOSS · 归零架构师阵列', flagship: true, spawns: ['monolith_orb', 'kamikaze', 'scout', 'kamikaze'] }]
+      ? [{ title: '👑 FINAL BOSS · 归零架构师阵列', flagship: true, spawns: ['monolith_orb', 'kamikaze', 'scout'] }]
       : ZONE_WAVES[zoneIdx] || ZONE_WAVES[0];
     state.waveIdx = 0;
     state.spawnQueue = [];
     state.spawnTimer = 0;
-    state.bossEscortTimer = 9.0;
+    state.bossEscortTimer = 8.0;
     state.waveBanner = null;
     state.killCount = 0;
     state.comboCount = 0;
@@ -2141,7 +2441,7 @@
     state.particles = [];
     state.detachedDebris = [];
     state.boarders = [];
-    state.hazardTimer = 9.0;
+    state.hazardTimer = 8.0;
     state.boarderTimer = tpl.boarderInterval || 999;
     state.battleTime = 0;
     state.manualSlowMo = false;
@@ -2155,10 +2455,10 @@
     state.playerShip.shield = state.playerShip.maxShield;
     state.mode = 'battle';
 
-    // 开战立刻放出首批太空蜂群 & 舰内打工小弟，第一秒就热热闹闹干活！
+    // 开战放出首批蜂群与工蜂小弟
     const pLayout = getPlayerLayout();
-    const initDroneCap = Math.min(getMaxAllyDrones(), 6);
-    const droneRoleCycle = ['attacker', 'salvager', 'interceptor', 'attacker', 'bomber', 'attacker'];
+    const initDroneCap = Math.min(getMaxAllyDrones(), 5);
+    const droneRoleCycle = ['attacker', 'interceptor', 'salvager', 'attacker', 'bomber'];
     const droneBays = state.playerShip.groups.filter((g) => g.type === 'drone_bay');
     for (let i = 0; i < initDroneCap; i++) {
       const bay = droneBays[i % Math.max(1, droneBays.length)];
@@ -2181,11 +2481,10 @@
     startWave(0);
 
     if (tpl.isBoss) {
-      addCommLog('👑 终极决战', '#ffbe3b', `遭遇【${tpl.name}】！先拆掉它的左右咽喉连接舱，同时放出蜂群清剿护航！`);
+      addCommLog('👑 终极决战', '#ffbe3b', `遭遇【${tpl.name}】！务必点击红色蓄力舱 🎯 打断死光并切断左右外翼！`);
       triggerBanter('bossIntro', null, true);
     } else {
-      addCommLog('⚔️ 群敌警报', '#ff3e7f', `雷达捕捉到 3 波敌机集群（关底旗舰：${tpl.name}）！蜂群与全炮门已就绪！`);
-      if (initDroneCap > 0) triggerBanter('droneLaunch');
+      addCommLog('⚔️ 高压敌群', '#ff3e7f', `遭遇 3 波敌军集群（关底旗舰：${tpl.name}）！注意红线蓄力预警！`);
     }
   }
 
@@ -2194,9 +2493,7 @@
     const eShip = state.enemyShip;
 
     state.battleTime += dt;
-    if (state.overdriveTimer > 0) {
-      state.overdriveTimer = Math.max(0, state.overdriveTimer - dt);
-    }
+    if (state.overdriveTimer > 0) state.overdriveTimer = Math.max(0, state.overdriveTimer - dt);
     if (state.comboTimer > 0) {
       state.comboTimer = Math.max(0, state.comboTimer - dt);
       if (state.comboTimer === 0) state.comboCount = 0;
@@ -2206,7 +2503,7 @@
       if (state.waveBanner.timer <= 0) state.waveBanner = null;
     }
 
-    // 1. 统计各舱室驻守船员（含 🐙 墨博士八爪远程同时超频周围 4 舱！）
+    // 1. 统计各舱室驻守船员（含墨博士八爪同时超频周围 4 舱）
     for (const g of pShip.groups) g.mannedBy = [];
     for (const c of state.crew) {
       if (c.path.length === 0) {
@@ -2215,7 +2512,6 @@
           const g = pShip.groupMap.get(cell.key);
           if (g && !g.mannedBy.includes(c)) g.mannedBy.push(c);
 
-          // 🐙 墨博士特技：八条触手隔墙给上下左右相邻 4 个舱室施加辅助超频！
           if (c.templateId === 'octopus') {
             for (const [dx, dy] of DIRS) {
               const nb = pShip.getCell(c.gx + dx, c.gy + dy);
@@ -2235,39 +2531,27 @@
               '#42f59b'
             );
           }
-          if (cell.lockTimer > 0) {
-            cell.lockTimer = 0;
-          }
+          if (cell.lockTimer > 0) cell.lockTimer = 0;
         }
       }
     }
 
-    // 2. 更新船员移动、特殊被动、抢修、打登舰虫
     updateCrew(dt);
-
-    // 3. 更新舰内打工小弟（灭火 / 修船 / 搬电充能 / 打虫）
     updateMiniBots(dt);
-
-    // 4. 更新登舰机械虫
     updateBoarders(dt);
-
-    // 5. 更新船舱起火 & EMP & 空间锁
     updateRoomStatuses(pShip, dt, false);
     if (eShip) updateRoomStatuses(eShip, dt, true);
 
-    // 6. 更新群敌波次飞行与攻击 + 我方太空蜂群小弟 + 漂浮废料晶体
     updateSwarmEnemies(dt);
+    if (eShip) updateEnemyFlagshipCharge(dt);
     updateAllyDrones(dt);
     updateScrapDrops(dt);
 
-    // 7. 更新双方飞船功能舱室（激光/导弹/霰弹/电弧/磁轨/蜂巢/工蜂站/近防/护盾/维修）
     updateShipSystems(pShip, eShip, dt, false);
     if (eShip) updateShipSystems(eShip, pShip, dt, true);
 
-    // 8. 更新星域环境危害（陨石 / EMP / 日冕耀斑 / 奇点空间锁）
     updateZoneHazards(dt);
 
-    // 9. 敌旗舰投放登舰机械虫
     if (eShip && state.enemyTemplate && state.enemyTemplate.boarderInterval) {
       state.boarderTimer -= dt;
       if (state.boarderTimer <= 0 && state.boarders.length < 2) {
@@ -2276,10 +2560,8 @@
       }
     }
 
-    // 10. 更新弹幕与碰撞
     updateProjectiles(dt);
 
-    // 11. 检查胜负与波次推进
     const pCore = pShip.getCore();
     if (pCore && pCore.destroyed) {
       SFX.explode();
@@ -2289,10 +2571,10 @@
 
     const eCore = eShip ? eShip.getCore() : null;
     if (eCore && eCore.destroyed) {
+      state.enemyCharge = null;
       for (const u of [...state.swarmEnemies]) {
         damageSwarmEnemy(u, 9999, '#ffbe3b');
       }
-      // 胜利前自动吸光所有漂浮废料
       for (const sd of state.scrapDrops) collectScrapDrop(sd, sd.x, sd.y);
       handleBattleVictory();
       return;
@@ -2312,6 +2594,7 @@
     const pShip = state.playerShip;
     const pLayout = getPlayerLayout();
     const speedBonus = hasRelic('caffeine_dispenser') ? 1.4 : 1.0;
+    const repairBonus = hasRelic('caffeine_dispenser') ? 1.25 : 1.0;
 
     for (const c of state.crew) {
       c.bobPhase += dt * 11;
@@ -2340,9 +2623,8 @@
         const dy = nextNode.y - c.y;
         const dist = Math.hypot(dx, dy);
 
-        // 🐹 仓鼠球特技：在走廊奔跑自动发电，狂涨核心过载槽！
         if (c.templateId === 'hamster') {
-          state.overdriveCharge = Math.min(100, state.overdriveCharge + 5.5 * dt);
+          state.overdriveCharge = Math.min(100, state.overdriveCharge + 5.8 * dt);
           if (Math.random() < 0.3) {
             const pt = cellCenter(pLayout, c.x, c.y);
             spawnParticles(pt.x, pt.y + 6, '#fbbf24', 1, 32);
@@ -2368,13 +2650,13 @@
       if (roomBoarder) {
         c.actionState = 'fighting';
         if (c.attackCd <= 0) {
-          c.attackCd = 0.52;
+          c.attackCd = 0.5;
           roomBoarder.hp -= c.combatPower;
           const pt = cellCenter(pLayout, c.x, c.y);
           spawnParticles(pt.x, pt.y, '#38e8ff', 5, 65);
           SFX.pd();
           if (roomBoarder.hp <= 0) {
-            addFloatingText(pt.x, pt.y - 12, '机械虫已清理!', '#42f59b');
+            addFloatingText(pt.x, pt.y - 12, '机械虫已清理!', '#42f59b', true);
           }
         }
         continue;
@@ -2384,7 +2666,7 @@
       if (cell && !cell.destroyed) {
         if (cell.fire > 0) {
           c.actionState = 'repairing';
-          cell.fire = Math.max(0, cell.fire - 40 * c.repairMult * dt);
+          cell.fire = Math.max(0, cell.fire - 40 * c.repairMult * repairBonus * dt);
           if (Math.random() < 0.25) {
             const pt = cellCenter(pLayout, c.x, c.y);
             spawnParticles(pt.x, pt.y, '#e2f1ff', 1, 35);
@@ -2393,18 +2675,17 @@
         }
         if (cell.hp < cell.maxHp) {
           c.actionState = 'repairing';
-          const healed = Math.min(cell.maxHp, cell.hp + 17 * c.repairMult * dt);
+          const healed = Math.min(cell.maxHp, cell.hp + 17 * c.repairMult * repairBonus * dt);
           if (cell.type === 'core') pShip.syncCoreHp(healed);
           else cell.hp = healed;
           continue;
         }
 
-        // 🦊 莉莉丝特技：驻守护盾或能源舱时定期释放极速回盾脉冲！
         if (c.templateId === 'fox' && (cell.type === 'shield' || cell.type === 'reactor')) {
           c.pulseCd -= dt;
           if (c.pulseCd <= 0 && pShip.maxShield > 0) {
-            c.pulseCd = 3.8;
-            pShip.shield = Math.min(pShip.maxShield, pShip.shield + 10);
+            c.pulseCd = 3.6;
+            pShip.shield = Math.min(pShip.maxShield, pShip.shield + 12);
             const pt = cellCenter(pLayout, c.x, c.y);
             state.particles.push({
               ring: true,
@@ -2416,7 +2697,7 @@
               life: 0.28,
               maxLife: 0.28
             });
-            addFloatingText(pt.x, pt.y - 12, '🦊+10盾', '#639bff');
+            addFloatingText(pt.x, pt.y - 12, '🦊+12盾', '#639bff');
           }
         }
 
@@ -2425,7 +2706,6 @@
             ? 'idle'
             : 'operating';
 
-        // 智能应急 AI：闲置船员自动去灭火/修舱，仓鼠球空闲时会绕船跑圈发电！
         if (c.actionState === 'idle' && !c.playerOrdered) {
           const urgentCell =
             pShip.getAliveCells().find((x) => x.fire > 0) ||
@@ -2456,7 +2736,7 @@
       isPlayerOrder &&
       (crew.templateId === 'cat' || crew.templateId === 'owl') &&
       prevCell &&
-      ['laser', 'missile', 'flak', 'tesla', 'railgun'].includes(prevCell.type) &&
+      ['laser', 'missile', 'tesla'].includes(prevCell.type) &&
       destCell &&
       destCell.fire > 0
     ) {
@@ -2479,13 +2759,13 @@
       id: Math.random().toString(36).slice(2),
       gx: target.x,
       gy: target.y,
-      hp: 58,
-      maxHp: 58,
+      hp: 64,
+      maxHp: 64,
       phase: 0
     });
     const pt = cellCenter(getPlayerLayout(), target.x, target.y);
     spawnParticles(pt.x, pt.y, '#ff3e7f', 12, 85);
-    addFloatingText(pt.x, pt.y - 16, '🕷️ 机械虫登舰!', '#ff3e7f');
+    addFloatingText(pt.x, pt.y - 16, '🕷️ 虫子瘫痪舱室!', '#ff3e7f', true);
     triggerBanter('boarder');
   }
 
@@ -2495,7 +2775,7 @@
       b.phase += dt * 9;
       const cell = state.playerShip.getCell(b.gx, b.gy);
       if (cell && !cell.destroyed) {
-        cell.hp = Math.max(1, cell.hp - 5.5 * dt);
+        cell.hp = Math.max(1, cell.hp - 10 * dt); // 真正有压迫感的啃食掉血！
       }
     }
   }
@@ -2508,16 +2788,16 @@
       if (c.destroyed) continue;
 
       if (c.fire > 0) {
-        const fireDmg = (3.0 + c.fire * 0.028) * dt;
+        const fireDmg = (3.6 + c.fire * 0.032) * dt;
         if (c.type === 'core') {
           ship.syncCoreHp(c.hp - fireDmg);
         } else {
           c.hp -= fireDmg;
         }
         const group = ship.groupMap.get(c.key);
-        if (group && group.size > 1 && c.type !== 'core' && Math.random() < 0.055 * dt) {
+        if (group && group.size > 1 && c.type !== 'core' && Math.random() < 0.06 * dt) {
           const other = group.cells.find((gc) => !gc.destroyed && gc.fire <= 0);
-          if (other) other.fire = 35;
+          if (other) other.fire = 38;
         }
         if (c.hp <= 0) {
           destroyCell(ship, c, isEnemy);
@@ -2526,78 +2806,73 @@
     }
   }
 
+  function isCellJammedByBoarder(cell, isEnemy) {
+    if (isEnemy) return false;
+    return state.boarders.some((b) => b.gx === cell.x && b.gy === cell.y);
+  }
+
   function updateShipSystems(ship, targetShip, dt, isEnemy) {
     const layout = isEnemy ? getEnemyLayout() : getPlayerLayout();
     const targetLayout = isEnemy ? getPlayerLayout() : getEnemyLayout();
 
-    // 全局能源舱加速倍率
     let globalHaste = 1.0;
     for (const g of ship.groups) {
       if (g.type === 'reactor') {
-        const active = g.cells.filter((c) => !c.destroyed && !c.offline && c.empTimer <= 0 && c.lockTimer <= 0).length;
+        const active = g.cells.filter(
+          (c) => !c.destroyed && !c.offline && c.empTimer <= 0 && c.lockTimer <= 0 && !isCellJammedByBoarder(c, isEnemy)
+        ).length;
         if (active > 0) {
           globalHaste += ROOM_TYPES.reactor.haste * active;
-          if (!isEnemy && g.mannedBy.length > 0) {
-            globalHaste += 0.32;
-          }
+          if (!isEnemy && g.mannedBy.length > 0) globalHaste += 0.32;
         }
       }
     }
     if (!isEnemy) {
-      if (state.overdriveTimer > 0) globalHaste *= 1.95;
-      // 🐹 仓鼠球跑动发电全船加速
+      if (state.shipId === 'blade') globalHaste *= 1.15;
+      if (state.overdriveTimer > 0) globalHaste *= 1.9;
       if (state.crew.some((c) => c.templateId === 'hamster' && c.path.length > 0)) {
         globalHaste += 0.14;
       }
-      // 🔥 烈焰狂热引擎芯片：着火越多射速越猛！
-      if (hasRelic('pyro_overclock')) {
-        const fireCount = ship.getAliveCells().filter((c) => c.fire > 0).length;
-        if (fireCount > 0) globalHaste += Math.min(0.75, fireCount * 0.18);
-      }
     }
 
-    // 护盾回复
+    // 护盾回复（被虫子占领的护盾舱无法回盾！）
     for (const g of ship.groups) {
       if (g.type === 'shield') {
-        const active = g.cells.filter((c) => !c.destroyed && !c.offline && c.empTimer <= 0 && c.lockTimer <= 0).length;
+        const active = g.cells.filter(
+          (c) => !c.destroyed && !c.offline && c.empTimer <= 0 && c.lockTimer <= 0 && !isCellJammedByBoarder(c, isEnemy)
+        ).length;
         if (active > 0) {
           const mergeMult = active === 1 ? 1 : active === 2 ? 2.2 : active * 1.2;
           let crewMult = 1.0;
           if (!isEnemy && g.mannedBy.length > 0) {
             const best = Math.max(...g.mannedBy.map((m) => m.shieldMult));
-            crewMult = 1.8 * best;
+            crewMult = 1.85 * best;
           }
           ship.shield = Math.min(
             ship.maxShield,
-            ship.shield + ROOM_TYPES.shield.regen * mergeMult * crewMult * (isEnemy ? 0.65 : 1.0) * dt
+            ship.shield + ROOM_TYPES.shield.regen * mergeMult * crewMult * (isEnemy ? 0.78 : 1.0) * dt
           );
         }
       }
     }
 
-    // 武器、蜂巢、工蜂站、近防炮、纳米维修舱充能与触发
     for (const g of ship.groups) {
       const cfg = ROOM_TYPES[g.type];
       if (!cfg.cooldown) continue;
 
       const activeCells = g.cells.filter(
-        (c) => !c.destroyed && !c.offline && c.empTimer <= 0 && c.lockTimer <= 0
+        (c) => !c.destroyed && !c.offline && c.empTimer <= 0 && c.lockTimer <= 0 && !isCellJammedByBoarder(c, isEnemy)
       );
       if (activeCells.length === 0) continue;
 
-      let manMult = isEnemy ? 0.85 : 0.9;
+      let manMult = isEnemy ? 0.96 : 0.85;
       if (!isEnemy && g.mannedBy.length > 0) {
         const bestW = Math.max(...g.mannedBy.map((m) => m.weaponMult));
         manMult = 1.6 * bestW * (g.mannedBy.length >= 2 ? 1.22 : 1.0);
       }
 
-      let cdMult = 1.0;
-      if (!isEnemy && hasRelic('rail_overcharge') && (g.type === 'railgun' || g.type === 'flak')) {
-        cdMult = 0.75;
-      }
-
-      const firePenalty = activeCells.some((c) => c.fire > 0) ? 0.65 : 1.0;
-      const chargeSpeed = (globalHaste * manMult * firePenalty) / (cfg.cooldown * cdMult);
+      const firePenalty = activeCells.some((c) => c.fire > 0) ? 0.6 : 1.0;
+      const chargeSpeed = (globalHaste * manMult * firePenalty) / cfg.cooldown;
       g.charge += chargeSpeed * dt;
 
       if (g.charge >= 1) {
@@ -2606,18 +2881,19 @@
         const startPt = cellCenter(layout, originCell.x, originCell.y);
         const hasOwl = !isEnemy && g.mannedBy.some((m) => m.templateId === 'owl');
         const hasCat = !isEnemy && g.mannedBy.some((m) => m.templateId === 'cat');
+        const critDmgMult = state.shipId === 'blade' ? 2.2 : 1.9;
 
         if (g.type === 'laser') {
           let shots = size >= 3 ? 3 : size === 2 ? 2 : 1;
-          if (hasCat && Math.random() < 0.28) shots += 1; // 阿橘暴击追加弹
-          const baseDmg = cfg.damage * (size >= 2 ? 1.22 : 1.0) * (isEnemy ? 0.72 : 1.0);
+          if (hasCat && Math.random() < 0.28) shots += 1;
+          const baseDmg = cfg.damage * (size >= 2 ? 1.22 : 1.0) * (isEnemy ? 0.86 : 1.0);
           let fired = false;
           const usedSwarmIds = new Set();
 
           for (let s = 0; s < shots; s++) {
             const critChance = (hasOwl ? 0.35 : 0) + (!isEnemy && hasRelic('arc_capacitor') ? 0.25 : 0);
             const isCrit = !isEnemy && Math.random() < critChance;
-            const dmg = Math.round(baseDmg * (isCrit ? 1.9 : 1.0));
+            const dmg = Math.round(baseDmg * (isCrit ? critDmgMult : 1.0));
 
             if (!isEnemy) {
               const tgt = pickPlayerTarget(startPt, usedSwarmIds);
@@ -2673,7 +2949,7 @@
                 tx: endPt.x,
                 ty: endPt.y,
                 targetCell,
-                speed: 480,
+                speed: 490,
                 damage: Math.round(baseDmg),
                 shieldMult: cfg.shieldMult,
                 bypassShield: false,
@@ -2693,13 +2969,13 @@
           let volleys = size >= 3 ? 3 : size === 2 ? 2 : 1;
           if (hasCat && Math.random() < 0.25) volleys += 1;
           const aoeMult = !isEnemy && hasRelic('cluster_warhead') ? 1.4 : 1.0;
-          const baseDmg = cfg.damage * (size >= 2 ? 1.15 : 1.0) * (isEnemy ? 0.68 : 1.0);
+          const baseDmg = cfg.damage * (size >= 2 ? 1.15 : 1.0) * (isEnemy ? 0.8 : 1.0);
           let fired = false;
           const usedSwarmIds = new Set();
 
           for (let s = 0; s < volleys; s++) {
             const isCrit = hasOwl && Math.random() < 0.35;
-            const dmg = Math.round(baseDmg * (isCrit ? 1.85 : 1.0));
+            const dmg = Math.round(baseDmg * (isCrit ? critDmgMult : 1.0));
 
             if (!isEnemy) {
               const tgt = pickPlayerTarget(startPt, usedSwarmIds);
@@ -2763,7 +3039,7 @@
                 tx: endPt.x,
                 ty: endPt.y,
                 targetCell,
-                speed: 225,
+                speed: 230,
                 damage: Math.round(baseDmg),
                 shieldMult: 1,
                 bypassShield: true,
@@ -2781,231 +3057,129 @@
           } else {
             g.charge = 1;
           }
-        } else if (g.type === 'flak' && !isEnemy) {
-          // 💣 霰弹破片炮：朝敌群方向狂喷扇形高爆破片弹幕！
-          const tgt = pickPlayerTarget(startPt);
-          if (!tgt) {
-            g.charge = 1;
-          } else {
+        } else if (g.type === 'tesla') {
+          if (isEnemy) {
+            // 敌方电弧塔向玩家船发射高压麻痹雷击！
             g.charge = 0;
-            const pellets = size >= 3 ? 13 : size === 2 ? 9 : 5;
-            const dmg = Math.round(cfg.damage * (size >= 2 ? 1.18 : 1.0) * (hasRelic('rail_overcharge') ? 1.3 : 1.0));
-            let aimX, aimY;
-            if (tgt.kind === 'swarm') {
-              aimX = tgt.unit.x;
-              aimY = tgt.unit.y;
-            } else {
-              const pt = cellCenter(targetLayout, tgt.cell.x, tgt.cell.y);
-              aimX = pt.x;
-              aimY = pt.y;
-            }
-            const baseAng = Math.atan2(aimY - startPt.y, aimX - startPt.x);
-            const spread = size >= 2 ? 0.62 : 0.48;
-            for (let i = 0; i < pellets; i++) {
-              const a = baseAng + ((i / Math.max(1, pellets - 1)) - 0.5) * spread + (Math.random() - 0.5) * 0.08;
-              const spd = 390 + Math.random() * 90;
-              state.projectiles.push({
-                kind: 'flak',
-                fromEnemy: false,
-                x: startPt.x,
-                y: startPt.y,
-                tx: startPt.x + Math.cos(a) * 520,
-                ty: startPt.y + Math.sin(a) * 520,
-                vx: Math.cos(a) * spd,
-                vy: Math.sin(a) * spd,
-                speed: spd,
-                damage: dmg,
-                shieldMult: 1.1,
-                bypassShield: false,
-                color: '#ff9b42',
-                radius: 3.4,
-                life: 1.45,
-                dead: false
-              });
-            }
-            SFX.flak();
-            spawnParticles(startPt.x, startPt.y - 6, '#ff9b42', 8, 70);
-          }
-        } else if (g.type === 'tesla' && !isEnemy) {
-          // 🌩️ 特斯拉电弧塔：高压闪电链在敌群间疯狂弹跳并麻痹减速！
-          const maxChains = (size >= 3 ? 10 : size === 2 ? 7 : 4) + (hasRelic('arc_capacitor') ? 3 : 0);
-          const dmg = Math.round(cfg.damage * (size >= 2 ? 1.2 : 1.0) * (hasOwl && Math.random() < 0.35 ? 1.85 : 1.0));
-          const aliveSwarm = state.swarmEnemies.filter((u) => u.hp > 0);
-          if (aliveSwarm.length === 0 && !state.enemyShip) {
-            g.charge = 1;
-          } else {
-            g.charge = 0;
-            const hitSet = new Set();
-            let prevX = startPt.x;
-            let prevY = startPt.y;
-            let chains = 0;
-
-            while (chains < maxChains) {
-              // 找距离上一个雷击点最近的未击中敌机
-              let best = null;
-              let bestD = Infinity;
-              for (const u of state.swarmEnemies) {
-                if (u.hp <= 0 || hitSet.has(u.id)) continue;
-                const d = Math.hypot(u.x - prevX, u.y - prevY);
-                if (d < bestD && (chains === 0 || d <= 165)) {
-                  bestD = d;
-                  best = u;
-                }
+            if (targetShip && targetLayout) {
+              const tCell = pickTargetCell(targetShip, false);
+              if (tCell) {
+                const endPt = cellCenter(targetLayout, tCell.x, tCell.y);
+                state.particles.push({
+                  lightning: true,
+                  x1: startPt.x,
+                  y1: startPt.y,
+                  x2: endPt.x,
+                  y2: endPt.y,
+                  color: '#c084fc',
+                  life: 0.25,
+                  maxLife: 0.25
+                });
+                resolveProjectileHit({
+                  kind: 'laser',
+                  fromEnemy: true,
+                  tx: endPt.x,
+                  ty: endPt.y,
+                  targetCell: tCell,
+                  damage: 14,
+                  shieldMult: 1.5,
+                  bypassShield: false,
+                  color: '#c084fc'
+                });
+                SFX.tesla();
               }
-              if (!best) break;
-              hitSet.add(best.id);
-              state.particles.push({
-                lightning: true,
-                x1: prevX,
-                y1: prevY,
-                x2: best.x,
-                y2: best.y,
-                color: '#d8a6ff',
-                life: 0.24,
-                maxLife: 0.24
-              });
-              best.slowTimer = Math.max(best.slowTimer, 1.5);
-              damageSwarmEnemy(best, dmg, '#c084fc');
-              prevX = best.x;
-              prevY = best.y;
-              chains++;
             }
+          } else {
+            const maxChains = (size >= 3 ? 10 : size === 2 ? 7 : 4) + (hasRelic('arc_capacitor') ? 3 : 0);
+            const isCrit = hasOwl && Math.random() < 0.35;
+            const dmg = Math.round(cfg.damage * (size >= 2 ? 1.2 : 1.0) * (isCrit ? critDmgMult : 1.0));
+            const aliveSwarm = state.swarmEnemies.filter((u) => u.hp > 0);
+            if (aliveSwarm.length === 0 && !state.enemyShip) {
+              g.charge = 1;
+            } else {
+              g.charge = 0;
+              const hitSet = new Set();
+              let prevX = startPt.x;
+              let prevY = startPt.y;
+              let chains = 0;
 
-            // 如果还有余电且敌方旗舰在场，顺便劈向敌旗舰！
-            if (chains < maxChains && state.enemyShip && targetLayout) {
-              const eCell = pickTargetCell(state.enemyShip, true);
-              if (eCell) {
-                const endPt = cellCenter(targetLayout, eCell.x, eCell.y);
+              while (chains < maxChains) {
+                let best = null;
+                let bestD = Infinity;
+                for (const u of state.swarmEnemies) {
+                  if (u.hp <= 0 || hitSet.has(u.id)) continue;
+                  const d = Math.hypot(u.x - prevX, u.y - prevY);
+                  if (d < bestD && (chains === 0 || d <= 170)) {
+                    bestD = d;
+                    best = u;
+                  }
+                }
+                if (!best) break;
+                hitSet.add(best.id);
                 state.particles.push({
                   lightning: true,
                   x1: prevX,
                   y1: prevY,
-                  x2: endPt.x,
-                  y2: endPt.y,
+                  x2: best.x,
+                  y2: best.y,
                   color: '#d8a6ff',
-                  life: 0.26,
-                  maxLife: 0.26
+                  life: 0.24,
+                  maxLife: 0.24
                 });
-                resolveProjectileHit({
-                  kind: 'laser',
-                  fromEnemy: false,
-                  tx: endPt.x,
-                  ty: endPt.y,
-                  targetCell: eCell,
-                  damage: dmg,
-                  shieldMult: 1.6,
-                  bypassShield: false,
-                  color: '#c084fc'
-                });
+                best.slowTimer = Math.max(best.slowTimer, 1.5);
+                damageSwarmEnemy(best, dmg, '#c084fc', isCrit);
+                prevX = best.x;
+                prevY = best.y;
                 chains++;
               }
-            }
 
-            if (chains > 0) {
-              SFX.tesla();
-              if (chains >= 4) triggerBanter('teslaZap');
-            }
-          }
-        } else if (g.type === 'railgun' && !isEnemy) {
-          // 🎯 电磁轨道炮：贯通全屏的超粗电磁光柱，直线穿透沿途所有敌机 + 旗舰整列！
-          const tgt = pickPlayerTarget(startPt);
-          if (!tgt) {
-            g.charge = 1;
-          } else {
-            g.charge = 0;
-            const isCrit = hasOwl && Math.random() < 0.4;
-            const dmg = Math.round(
-              cfg.damage *
-                (size >= 3 ? 1.85 : size === 2 ? 1.4 : 1.0) *
-                (hasRelic('rail_overcharge') ? 1.3 : 1.0) *
-                (isCrit ? 1.85 : 1.0)
-            );
-            let tx, ty;
-            if (tgt.kind === 'swarm') {
-              tx = tgt.unit.x;
-              ty = tgt.unit.y;
-            } else {
-              const pt = cellCenter(targetLayout, tgt.cell.x, tgt.cell.y);
-              tx = pt.x;
-              ty = pt.y;
-            }
-            // 将射线延伸至屏幕顶端，形成贯通全屏的爽快光束！
-            const dx = tx - startPt.x;
-            const dy = ty - startPt.y;
-            const len = Math.max(1, Math.hypot(dx, dy));
-            const ux = dx / len;
-            const uy = dy / len;
-            const endX = startPt.x + ux * 680;
-            const endY = startPt.y + uy * 680;
-            const beamHalfW = size >= 2 ? 22 : 15;
-
-            state.particles.push({
-              railBeam: true,
-              x1: startPt.x,
-              y1: startPt.y,
-              x2: endX,
-              y2: endY,
-              width: size >= 2 ? 14 : 9,
-              color: isCrit ? '#ffbe3b' : '#60a5fa',
-              life: 0.34,
-              maxLife: 0.34
-            });
-
-            // 点到线段距离检测，沿途所有群敌一串全穿！
-            let pierced = 0;
-            for (const u of [...state.swarmEnemies]) {
-              if (u.hp <= 0) continue;
-              const proj = (u.x - startPt.x) * ux + (u.y - startPt.y) * uy;
-              if (proj < 0) continue;
-              const perp = Math.abs((u.x - startPt.x) * (-uy) + (u.y - startPt.y) * ux);
-              if (perp <= beamHalfW + u.radius) {
-                damageSwarmEnemy(u, dmg, isCrit ? '#ffbe3b' : '#60a5fa', isCrit);
-                pierced++;
-              }
-            }
-
-            // 贯穿敌方旗舰沿线多舱室！
-            if (state.enemyShip && targetLayout) {
-              for (const ec of state.enemyShip.getAliveCells()) {
-                const ept = cellCenter(targetLayout, ec.x, ec.y);
-                const proj = (ept.x - startPt.x) * ux + (ept.y - startPt.y) * uy;
-                if (proj < 0) continue;
-                const perp = Math.abs((ept.x - startPt.x) * (-uy) + (ept.y - startPt.y) * ux);
-                if (perp <= beamHalfW + targetLayout.tileSize * 0.42) {
+              if (chains < maxChains && state.enemyShip && targetLayout) {
+                const eCell = pickTargetCell(state.enemyShip, true);
+                if (eCell) {
+                  const endPt = cellCenter(targetLayout, eCell.x, eCell.y);
+                  state.particles.push({
+                    lightning: true,
+                    x1: prevX,
+                    y1: prevY,
+                    x2: endPt.x,
+                    y2: endPt.y,
+                    color: '#d8a6ff',
+                    life: 0.26,
+                    maxLife: 0.26
+                  });
                   resolveProjectileHit({
                     kind: 'laser',
                     fromEnemy: false,
-                    tx: ept.x,
-                    ty: ept.y,
-                    targetCell: ec,
-                    damage: Math.round(dmg * 0.85),
-                    shieldMult: 1.5,
+                    tx: endPt.x,
+                    ty: endPt.y,
+                    targetCell: eCell,
+                    damage: dmg,
+                    shieldMult: 1.6,
                     bypassShield: false,
-                    color: '#60a5fa'
+                    color: '#c084fc'
                   });
-                  pierced++;
+                  chains++;
                 }
               }
-            }
 
-            SFX.railgun();
-            triggerShake(0.2, 5.5);
-            if (pierced >= 2) triggerBanter('railgunBoom');
+              if (chains > 0) {
+                SFX.tesla();
+                if (chains >= 4) triggerBanter('teslaZap');
+              }
+            }
           }
         } else if (g.type === 'drone_bay' && !isEnemy) {
-          // 🐝 蜂群无人机坞：自动补造并发射太空小弟（攻击蜂 / 拾荒蜂 / 护卫蜂 / 自爆蜂）！
           const maxDrones = getMaxAllyDrones();
           const permanentDrones = state.allyDrones.filter((d) => !d.temporary);
           if (permanentDrones.length < maxDrones) {
             g.charge = 0;
             const spawnNum = size >= 2 ? 2 : 1;
             for (let k = 0; k < spawnNum && state.allyDrones.filter((d) => !d.temporary).length < maxDrones; k++) {
-              // 按队伍缺口智能分配小弟职责！
               const counts = { attacker: 0, salvager: 0, interceptor: 0, bomber: 0 };
               for (const d of state.allyDrones) if (!d.temporary) counts[d.role] = (counts[d.role] || 0) + 1;
               let role = 'attacker';
-              if (counts.salvager < 1) role = 'salvager';
-              else if (counts.interceptor < Math.max(1, Math.floor(maxDrones / 4))) role = 'interceptor';
+              if (counts.interceptor < Math.max(1, Math.floor(maxDrones / 3))) role = 'interceptor';
+              else if (counts.salvager < 1) role = 'salvager';
               else if (size >= 2 && counts.bomber < Math.max(1, Math.floor(maxDrones / 4))) role = 'bomber';
               spawnAllyDrone(startPt.x, startPt.y, role, false);
             }
@@ -3015,7 +3189,6 @@
             g.charge = 1;
           }
         } else if (g.type === 'bot_bay' && !isEnemy) {
-          // 🤖 小弟工蜂站：在舰内自动走廊持续补员打工小弟（搬电仔 / 修船仔 / 灭火仔 / 安保仔）！
           const maxBots = getMaxMiniBots();
           if (state.miniBots.length < maxBots) {
             g.charge = 0;
@@ -3026,91 +3199,8 @@
             addFloatingText(startPt.x, startPt.y - 10, `🤖 ${MINIBOT_ROLES[nextRole].label}出动!`, '#5eead4');
             triggerBanter('minionBusy');
           } else {
-            // 满员时给现有小弟来一波提速脉冲
             g.charge = 0;
             state.overdriveCharge = Math.min(100, state.overdriveCharge + 3);
-          }
-        } else if (g.type === 'pd') {
-          const interceptCount = size >= 3 ? 3 : size === 2 ? 2 : 1;
-          let zapped = 0;
-
-          const incoming = state.projectiles.filter(
-            (p) => p.fromEnemy !== isEnemy && p.interceptable && !p.dead
-          );
-          for (let i = 0; i < incoming.length && zapped < interceptCount; i++) {
-            const p = incoming[i];
-            p.dead = true;
-            zapped++;
-            spawnParticles(p.x, p.y, '#42f59b', 8, 75);
-            addFloatingText(p.x, p.y - 8, '拦截!', '#42f59b');
-            state.particles.push({
-              beam: true,
-              x1: startPt.x,
-              y1: startPt.y,
-              x2: p.x,
-              y2: p.y,
-              color: '#42f59b',
-              life: 0.14,
-              maxLife: 0.14
-            });
-          }
-
-          if (!isEnemy && zapped < interceptCount) {
-            const airTargets = state.swarmEnemies
-              .filter((u) => u.hp > 0 && (u.interceptable || u.y > 110))
-              .sort((a, b) => (b.interceptable ? 1 : 0) - (a.interceptable ? 1 : 0) || b.y - a.y);
-            for (const u of airTargets) {
-              if (zapped >= interceptCount) break;
-              zapped++;
-              state.particles.push({
-                beam: true,
-                x1: startPt.x,
-                y1: startPt.y,
-                x2: u.x,
-                y2: u.y,
-                color: '#42f59b',
-                life: 0.13,
-                maxLife: 0.13
-              });
-              damageSwarmEnemy(u, size >= 2 ? 15 : 11, '#42f59b');
-            }
-          }
-
-          if (zapped > 0) {
-            g.charge = 0;
-            SFX.pd();
-          } else {
-            g.charge = 1;
-          }
-        } else if (g.type === 'repair' && !isEnemy) {
-          g.charge = 0;
-          const isManned = g.mannedBy.length > 0;
-          const damaged = ship
-            .getAliveCells()
-            .filter((c) => {
-              if (!(c.hp < c.maxHp || c.fire > 0)) return false;
-              if (isManned) return true;
-              return activeCells.some((ac) => Math.abs(ac.x - c.x) + Math.abs(ac.y - c.y) <= 1);
-            })
-            .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp);
-          const target = damaged[0];
-          if (target) {
-            const healAmt = cfg.heal * (size >= 2 ? 1.8 : 1.0) * (isManned ? 1.6 : 1.0);
-            const healed = Math.min(target.maxHp, target.hp + healAmt);
-            if (target.type === 'core') ship.syncCoreHp(healed);
-            else target.hp = healed;
-            if (target.fire > 0) target.fire = Math.max(0, target.fire - 24);
-            const endPt = cellCenter(layout, target.x, target.y);
-            state.particles.push({
-              beam: true,
-              x1: startPt.x,
-              y1: startPt.y,
-              x2: endPt.x,
-              y2: endPt.y,
-              color: '#7ef9ff',
-              life: 0.25,
-              maxLife: 0.25
-            });
           }
         } else {
           g.charge = 0;
@@ -3140,7 +3230,7 @@
           : aliveSwarm;
 
       const urgent = pool
-        .filter((u) => u.behavior === 'kamikaze' && u.y > 160)
+        .filter((u) => u.behavior === 'kamikaze' && u.y > 165)
         .sort((a, b) => b.y - a.y)[0];
       if (urgent) return { kind: 'swarm', unit: urgent };
 
@@ -3148,7 +3238,9 @@
       let bestScore = Infinity;
       for (const u of pool) {
         const score =
-          Math.hypot(u.x - originPt.x, (u.y - originPt.y) * 0.7) - (u.behavior === 'kamikaze' ? 45 : 0);
+          Math.hypot(u.x - originPt.x, (u.y - originPt.y) * 0.7) -
+          (u.behavior === 'kamikaze' ? 40 : 0) -
+          (u.charging ? 35 : 0);
         if (score < bestScore) {
           bestScore = score;
           best = u;
@@ -3192,92 +3284,58 @@
     if (state.hazardTimer > 0) return;
 
     if (zone.hazard === 'meteor') {
-      state.hazardTimer = 11.5;
+      state.hazardTimer = 10.5;
+      spawnSwarmEnemy('asteroid');
       spawnSwarmEnemy('asteroid');
     } else if (zone.hazard === 'emp') {
-      state.hazardTimer = 12;
+      state.hazardTimer = 10.5;
       const unmanned = state.playerShip.getAliveCells().filter((c) => {
         const g = state.playerShip.groupMap.get(c.key);
         return c.type !== 'core' && (!g || g.mannedBy.length === 0);
       });
       if (unmanned.length > 0) {
         const victim = unmanned[Math.floor(Math.random() * unmanned.length)];
-        victim.empTimer = 5.5;
+        victim.empTimer = 6.0;
         const pt = cellCenter(getPlayerLayout(), victim.x, victim.y);
         spawnParticles(pt.x, pt.y, '#c084fc', 12, 70);
-        addFloatingText(pt.x, pt.y - 12, '⚡ EMP瘫痪!', '#c084fc');
+        addFloatingText(pt.x, pt.y - 12, '⚡ EMP瘫痪!', '#c084fc', true);
         triggerBanter('emp');
       }
     } else if (zone.hazard === 'flare') {
-      // Zone 3 专属：恒星日冕耀斑热浪！
-      state.hazardTimer = 11.5;
+      state.hazardTimer = 10.5;
       const candidates = state.playerShip.getAliveCells().filter((c) => c.type !== 'core' && c.fire <= 0);
-      if (candidates.length > 0) {
-        const victim = candidates[Math.floor(Math.random() * candidates.length)];
-        victim.fire = 52;
+      const hits = Math.min(2, candidates.length);
+      for (let i = 0; i < hits; i++) {
+        const idx = Math.floor(Math.random() * candidates.length);
+        const victim = candidates.splice(idx, 1)[0];
+        victim.fire = 58;
         const pt = cellCenter(getPlayerLayout(), victim.x, victim.y);
-        spawnParticles(pt.x, pt.y, '#ff7847', 16, 85);
-        addFloatingText(pt.x, pt.y - 12, '🔥 日冕耀斑!', '#ff8a47');
-        triggerShake(0.14, 3);
+        spawnParticles(pt.x, pt.y, '#ff7847', 14, 80);
+        addFloatingText(pt.x, pt.y - 12, '🔥 耀斑引燃!', '#ff8a47', true);
+      }
+      if (hits > 0) {
+        triggerShake(0.16, 3.5);
         triggerBanter('solarFlare');
       }
     } else if (zone.hazard === 'lock') {
-      state.hazardTimer = 12.5;
+      state.hazardTimer = 11.0;
       const singleRooms = state.playerShip.getAliveCells().filter((c) => {
         const g = state.playerShip.groupMap.get(c.key);
         return c.type !== 'core' && g && g.size === 1;
       });
       if (singleRooms.length > 0) {
         const victim = singleRooms[Math.floor(Math.random() * singleRooms.length)];
-        victim.lockTimer = 5.0;
+        victim.lockTimer = 5.5;
         const pt = cellCenter(getPlayerLayout(), victim.x, victim.y);
-        addFloatingText(pt.x, pt.y - 12, '👁️ 空间锁舱!', '#ffbe3b');
+        addFloatingText(pt.x, pt.y - 12, '👁️ 空间锁舱!', '#ffbe3b', true);
       }
     }
   }
 
   function updateProjectiles(dt) {
-    const eLayout = state.enemyShip ? getEnemyLayout() : null;
-
     for (const p of state.projectiles) {
       if (p.dead) continue;
 
-      // 霰弹破片自由飞行碰撞检测
-      if (p.kind === 'flak') {
-        p.life -= dt;
-        p.x += p.vx * dt;
-        p.y += p.vy * dt;
-        if (p.life <= 0 || p.y < -20 || p.x < -20 || p.x > W + 20) {
-          p.dead = true;
-          continue;
-        }
-        // 撞击群敌
-        let hit = false;
-        for (const u of state.swarmEnemies) {
-          if (u.hp > 0 && Math.hypot(u.x - p.x, u.y - p.y) <= u.radius + p.radius + 4) {
-            p.dead = true;
-            hit = true;
-            damageSwarmEnemy(u, p.damage, p.color);
-            break;
-          }
-        }
-        if (hit) continue;
-        // 撞击旗舰舱室
-        if (state.enemyShip && eLayout) {
-          const eg = screenToGrid(eLayout, p.x, p.y);
-          const ec = state.enemyShip.getCell(eg.gx, eg.gy);
-          if (ec && !ec.destroyed) {
-            p.dead = true;
-            p.tx = p.x;
-            p.ty = p.y;
-            p.targetCell = ec;
-            resolveProjectileHit(p);
-          }
-        }
-        continue;
-      }
-
-      // 追踪目标实时修正弹道
       if (p.targetSwarm) {
         if (p.targetSwarm.hp > 0) {
           p.tx = p.targetSwarm.x;
@@ -3289,11 +3347,8 @@
           p.vy = (dy / d) * p.speed;
         } else if (p.kind === 'missile' && !p.fromEnemy) {
           const next = pickPlayerTarget({ x: p.x, y: p.y });
-          if (next && next.kind === 'swarm') {
-            p.targetSwarm = next.unit;
-          } else {
-            p.targetSwarm = null;
-          }
+          if (next && next.kind === 'swarm') p.targetSwarm = next.unit;
+          else p.targetSwarm = null;
         }
       }
 
@@ -3315,9 +3370,8 @@
   }
 
   function resolveProjectileHit(p) {
-    // 1. 命中群敌小怪（导弹带 AOE + 子母弹分裂！）
     if (!p.fromEnemy && p.targetSwarm) {
-      state.overdriveCharge = Math.min(100, state.overdriveCharge + 4.5);
+      state.overdriveCharge = Math.min(100, state.overdriveCharge + 4.0);
       if (p.targetSwarm.hp > 0) {
         damageSwarmEnemy(p.targetSwarm, p.damage, p.color, !!p.isCrit);
       }
@@ -3340,7 +3394,6 @@
             damageSwarmEnemy(other, Math.round(p.damage * 0.65), '#ff9b42');
           }
         }
-        // 🚀 子母集束弹头芯片：额外分裂 2 枚微型追踪弹！
         if (p.cluster) {
           const nearby = state.swarmEnemies.filter((u) => u.hp > 0 && u !== p.targetSwarm).slice(0, 2);
           for (const nb of nearby) {
@@ -3371,18 +3424,19 @@
     if (!ship) return;
     const isEnemyTarget = !p.fromEnemy;
 
-    state.overdriveCharge = Math.min(100, state.overdriveCharge + (p.fromEnemy ? 4.5 : 5.5));
+    state.overdriveCharge = Math.min(100, state.overdriveCharge + (p.fromEnemy ? 4.2 : 4.5));
 
-    // 护盾拦截判定
     if (!p.bypassShield && ship.shield > 0) {
       const shieldDmg = p.damage * (p.shieldMult || 1);
       const hadShield = ship.shield > 0;
+      const overflow = Math.max(0, shieldDmg - ship.shield);
       ship.shield = Math.max(0, ship.shield - shieldDmg);
       spawnParticles(p.tx, p.ty, '#639bff', 7, 70);
-      addFloatingText(p.tx, p.ty - 10, `-${Math.round(shieldDmg)} 盾`, '#639bff');
+      if (shieldDmg >= 14) {
+        addFloatingText(p.tx, p.ty - 10, `-${Math.round(shieldDmg)}盾`, '#639bff');
+      }
       SFX.shieldHit();
 
-      // 🔮 棱镜反伤护盾芯片：我方护盾受击时自动反击一道 22 伤跟踪激光！
       if (!isEnemyTarget && hasRelic('prism_reflector')) {
         const retarget = pickPlayerTarget({ x: p.tx, y: p.ty });
         if (retarget && retarget.kind === 'swarm') {
@@ -3395,7 +3449,7 @@
             ty: retarget.unit.y,
             targetSwarm: retarget.unit,
             speed: 620,
-            damage: 22,
+            damage: 24,
             shieldMult: 1.5,
             bypassShield: false,
             color: '#639bff',
@@ -3407,21 +3461,16 @@
       if (hadShield && ship.shield === 0 && !isEnemyTarget) {
         triggerBanter('shieldBreak');
       }
-      return;
+      // 死光击碎护盾后溢出的伤害继续穿透进船体！
+      if (p.kind !== 'death_beam' || overflow <= 0) return;
+      p = { ...p, damage: Math.round(overflow * 0.6), bypassShield: true };
     }
 
     let cell = p.targetCell;
-    if (!cell || cell.destroyed) {
-      cell = pickTargetCell(ship, isEnemyTarget);
-    }
+    if (!cell || cell.destroyed) cell = pickTargetCell(ship, isEnemyTarget);
     if (!cell) return;
 
     let finalDmg = p.damage;
-    // 💥 结构爆破专精芯片：对旗舰/Boss 伤害 +30%
-    if (isEnemyTarget && hasRelic('wing_breaker')) {
-      finalDmg = Math.round(finalDmg * 1.3);
-    }
-    // 🤖 铁盒被动：驻守舱室免伤 40%！
     if (!isEnemyTarget) {
       const hasBotInCell = state.crew.some(
         (c) => c.templateId === 'bot' && c.path.length === 0 && c.gx === cell.x && c.gy === cell.y
@@ -3435,13 +3484,31 @@
       cell.hp -= finalDmg;
       cell.flashTimer = 0.14;
     }
-    spawnParticles(p.tx, p.ty, p.color, 10, 90);
-    addFloatingText(p.tx, p.ty - 10, `-${finalDmg}`, p.fromEnemy ? '#ff3e7f' : '#ffbe3b');
+
+    // ☢️ 旗舰蓄力舱破招打断检测！
+    if (isEnemyTarget && state.enemyCharge && state.enemyCharge.sourceCell.key === cell.key) {
+      state.enemyCharge.dmgTaken += finalDmg;
+      if (state.enemyCharge.dmgTaken >= state.enemyCharge.threshold) {
+        state.enemyCharge = null;
+        state.enemyChargeTimer = state.enemyTemplate.chargeInterval || 7.5;
+        ship.shield = Math.max(0, ship.shield - 25);
+        state.overdriveCharge = Math.min(100, state.overdriveCharge + 18);
+        SFX.merge();
+        spawnParticles(p.tx, p.ty, '#42f59b', 18, 120);
+        addFloatingText(p.tx, p.ty - 20, '💥 破招打断敌舰死光! +18%过载', '#42f59b', true);
+        triggerBanter('interrupt');
+      }
+    }
+
+    spawnParticles(p.tx, p.ty, p.color, 9, 85);
+    if (finalDmg >= 14 || p.isCrit || p.fromEnemy) {
+      addFloatingText(p.tx, p.ty - 10, `-${finalDmg}`, p.fromEnemy ? '#ff3e7f' : '#ffbe3b', !!p.isCrit);
+    }
     SFX.hit();
-    triggerShake(0.11, p.kind === 'missile' ? 5 : 2.5);
+    triggerShake(0.11, p.kind === 'missile' || p.kind === 'death_beam' ? 5.5 : 2.5);
 
     if (p.fireChance && Math.random() < p.fireChance && cell.hp > 0) {
-      cell.fire = Math.min(100, cell.fire + 55);
+      cell.fire = Math.min(100, cell.fire + 58);
       if (!isEnemyTarget) triggerBanter('fire');
     }
 
@@ -3484,12 +3551,7 @@
         });
         spawnParticles(spt.x, spt.y, '#ffbe3b', 14, 110);
       }
-      if (hasRelic('wing_breaker')) {
-        state.scrap += 40;
-        addFloatingText(W / 2, 145, '🪓 拆翼赏金 +40🔩!', '#ffd166');
-        updateHUD();
-      }
-      addFloatingText(W / 2, 125, `💥 结构切断！外翼解体 ×${severed.length}！`, '#ffbe3b');
+      addFloatingText(W / 2, 125, `💥 结构切断！外翼解体 ×${severed.length}！`, '#ffbe3b', true);
       triggerBanter('enemyWingBreak');
     }
   }
@@ -3504,10 +3566,11 @@
     }
 
     state.battlesWon += 1;
-    const rewardScrap = tpl.rewardScrap || 45;
+    const rewardScrap = tpl.rewardScrap || 50;
     state.scrap += rewardScrap;
     state.playerShip.restoreAfterBattle();
     state.enemyShip = null;
+    state.enemyCharge = null;
     state.swarmEnemies = [];
     state.allyDrones = [];
     state.miniBots = [];
@@ -3524,19 +3587,18 @@
     state.manualSlowMo = false;
 
     addCommLog(
-      '🏆 战斗大捷',
+      '🏆 战斗胜利',
       '#42f59b',
-      `全灭敌机群并击沉【${tpl.name}】（击落 ${state.killCount} 架）！缴获 🔩${rewardScrap} 废料！`
+      `击溃【${tpl.name}】（击落 ${state.killCount} 敌机）！缴获 🔩${rewardScrap} 废料！`
     );
     updateHUD();
 
-    // 战后进入肉鸽三选一面板！每赢 2 场额外附送一次芯片三选一！
     const grantRelicAfter = state.battlesWon % 2 === 0;
     openLootDraftOverlay(rewardScrap, tpl.name, grantRelicAfter);
   }
 
   // ============================================================
-  // 粒子、飘字与镜头微震
+  // 粒子、节制飘字与镜头微震
   // ============================================================
   function spawnParticles(x, y, color, count, speed) {
     for (let i = 0; i < count; i++) {
@@ -3547,16 +3609,19 @@
         y,
         vx: Math.cos(ang) * sp,
         vy: Math.sin(ang) * sp,
-        r: Math.random() * 2.6 + 1.1,
+        r: Math.random() * 2.5 + 1.0,
         color,
-        life: 0.35 + Math.random() * 0.3,
-        maxLife: 0.65
+        life: 0.32 + Math.random() * 0.28,
+        maxLife: 0.6
       });
     }
   }
 
-  function addFloatingText(x, y, text, color) {
-    state.floatingTexts.push({ x, y, text, color, life: 1.35, maxLife: 1.35 });
+  function addFloatingText(x, y, text, color, important = false) {
+    // 画面清爽控制：上限 14 条，重要提示优先保留，普通小数字不刷屏！
+    if (!important && state.floatingTexts.length >= 10) return;
+    if (state.floatingTexts.length >= 14) state.floatingTexts.shift();
+    state.floatingTexts.push({ x, y, text, color, important, life: important ? 1.45 : 1.05, maxLife: important ? 1.45 : 1.05 });
   }
 
   function triggerShake(dur, mag) {
@@ -3565,7 +3630,7 @@
   }
 
   // ============================================================
-  // 船坞拖放系统 + 战斗指针交互
+  // 船坞拖放 + 逐格扩建蓝图 + 战斗指针交互
   // ============================================================
   const dragGhostEl = document.createElement('div');
   dragGhostEl.className = 'drag-ghost hidden';
@@ -3635,9 +3700,7 @@
 
     state.playerShip.addRoom(gx, gy, modType);
     state.inventory.splice(invIdx, 1);
-    if (replacedType) {
-      state.inventory.push(replacedType);
-    }
+    if (replacedType) state.inventory.push(replacedType);
     if (state.selectedInvIdx >= state.inventory.length) {
       state.selectedInvIdx = state.inventory.length - 1;
     }
@@ -3647,7 +3710,7 @@
     if (willMerge) {
       SFX.merge();
       spawnParticles(cpt.x, cpt.y, '#ffbe3b', 22, 110);
-      addFloatingText(cpt.x, cpt.y - 12, '✨ n+n 并舱打通！', '#ffbe3b');
+      addFloatingText(cpt.x, cpt.y - 12, '✨ n+n 并舱打通！', '#ffbe3b', true);
       triggerBanter('merge', null, true);
     } else {
       SFX.weld();
@@ -3656,7 +3719,8 @@
         cpt.x,
         cpt.y - 10,
         replacedType ? `替换 ${ROOM_TYPES[modType].short}` : `安装 ${ROOM_TYPES[modType].short}`,
-        '#38e8ff'
+        '#38e8ff',
+        true
       );
       triggerBanter('weld');
     }
@@ -3677,7 +3741,7 @@
     state.playerShip.shield = state.playerShip.maxShield;
     SFX.weld();
     const cpt = cellCenter(getPlayerLayout(), gx, gy);
-    addFloatingText(cpt.x, cpt.y - 8, '📦 已收回背包', '#ffbe3b');
+    addFloatingText(cpt.x, cpt.y - 8, '📦 已收回背包', '#ffbe3b', true);
     renderBottomBar();
     renderRoster();
     return true;
@@ -3729,7 +3793,7 @@
           if (willMerge) {
             SFX.merge();
             spawnParticles(cpt.x, cpt.y, '#ffbe3b', 22, 110);
-            addFloatingText(cpt.x, cpt.y - 12, '✨ n+n 并舱打通！', '#ffbe3b');
+            addFloatingText(cpt.x, cpt.y - 12, '✨ n+n 并舱打通！', '#ffbe3b', true);
             triggerBanter('merge', null, true);
           } else {
             SFX.weld();
@@ -3833,6 +3897,30 @@
   function handleDockPointerDown(e, pt) {
     const layout = getPlayerLayout();
     const { gx, gy } = screenToGrid(layout, pt.x, pt.y);
+
+    // 1. 点击船外相邻的 🔒 锁定蓝图格 -> 花废料逐格扩建船体甲板！
+    if (!state.playerShip.inHull(gx, gy) && state.playerShip.inBlueprint(gx, gy)) {
+      const expandable = state.playerShip.getExpandableSlots();
+      if (expandable.some((s) => s.x === gx && s.y === gy)) {
+        const cost = state.playerShip.getExpandCost();
+        const cpt = cellCenter(layout, gx, gy);
+        if (state.scrap >= cost) {
+          state.scrap -= cost;
+          state.playerShip.unlockHullTile(gx, gy);
+          SFX.merge();
+          spawnParticles(cpt.x, cpt.y, '#42f59b', 18, 95);
+          addFloatingText(cpt.x, cpt.y - 10, `✨ 船体扩建 +1格!`, '#42f59b', true);
+          triggerBanter('expandHull');
+          updateHUD();
+          renderBottomBar();
+        } else {
+          SFX.blip();
+          addFloatingText(cpt.x, cpt.y - 10, `扩建需 ${cost}🔩`, '#ff3e7f', true);
+        }
+      }
+      return;
+    }
+
     if (!state.playerShip.inHull(gx, gy)) return;
 
     const existing = state.playerShip.getCell(gx, gy);
@@ -3867,11 +3955,11 @@
   function handleBattlePointerDown(pt) {
     for (const u of state.swarmEnemies) {
       if (u.hp <= 0) continue;
-      if (Math.hypot(pt.x - u.x, pt.y - u.y) <= u.radius + 10) {
+      if (Math.hypot(pt.x - u.x, pt.y - u.y) <= u.radius + 12) {
         state.focusSwarmId = u.id;
         state.focusEnemyKey = null;
         SFX.blip();
-        addFloatingText(u.x, u.y - 16, `🎯 锁定 ${u.name}!`, '#ff3e7f');
+        addFloatingText(u.x, u.y - 16, u.charging ? `🎯 集火打断 ${u.name}!` : `🎯 锁定 ${u.name}`, '#ff3e7f', true);
         return;
       }
     }
@@ -3885,7 +3973,7 @@
         state.focusSwarmId = null;
         SFX.blip();
         const cpt = cellCenter(eLayout, eCell.x, eCell.y);
-        addFloatingText(cpt.x, cpt.y - 14, `🎯 集火 ${ROOM_TYPES[eCell.type].short}!`, '#ff3e7f');
+        addFloatingText(cpt.x, cpt.y - 14, `🎯 集火 ${ROOM_TYPES[eCell.type].short}!`, '#ff3e7f', true);
         return;
       }
     }
@@ -3932,7 +4020,7 @@
   }
 
   // ============================================================
-  // 渲染管线 (Canvas 2D — 4 大特色星域动态背景 + 蜂群 + 小弟 + 全武装特效)
+  // 渲染管线 (Canvas 2D)
   // ============================================================
   function drawZoneBackground(zone, nowSec) {
     const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
@@ -3947,10 +4035,8 @@
     ctx.fillStyle = nebGrad;
     ctx.fillRect(0, 0, W, H);
 
-    // 4 大星域专属环境奇观渲染！
     ctx.save();
     if (zone.theme === 'debris') {
-      // Zone 1: 漂浮的远征舰残骸铁片剪影
       ctx.fillStyle = 'rgba(85, 130, 190, 0.14)';
       ctx.strokeStyle = 'rgba(110, 180, 255, 0.16)';
       ctx.lineWidth = 1;
@@ -3963,7 +4049,6 @@
         ctx.restore();
       }
     } else if (zone.theme === 'nebula') {
-      // Zone 2: 流动紫色霓虹极光丝带
       for (let i = 0; i < 3; i++) {
         ctx.strokeStyle = i % 2 === 0 ? 'rgba(216, 110, 255, 0.14)' : 'rgba(56, 232, 255, 0.11)';
         ctx.lineWidth = 22 + i * 10;
@@ -3976,7 +4061,6 @@
         ctx.stroke();
       }
     } else if (zone.theme === 'solar') {
-      // Zone 3: 炽焰恒星日冕巨弧 + 上升火星
       const sunGrad = ctx.createRadialGradient(W * 0.5, -110, 50, W * 0.5, -110, 290);
       sunGrad.addColorStop(0, 'rgba(255, 230, 120, 0.42)');
       sunGrad.addColorStop(0.55, 'rgba(255, 95, 30, 0.22)');
@@ -3991,7 +4075,6 @@
         ctx.fill();
       }
     } else if (zone.theme === 'singularity') {
-      // Final Zone: 缓缓旋转的纯金「静默之眼」奇点光环！
       const ex = W * 0.5;
       const ey = H * 0.24;
       ctx.translate(ex, ey);
@@ -4025,7 +4108,6 @@
     }
     ctx.restore();
 
-    // 视差星空
     for (const s of stars) {
       ctx.fillStyle = `rgba(220,240,255,${s.alpha})`;
       ctx.beginPath();
@@ -4050,16 +4132,19 @@
       ctx.fillStyle = '#eaf4ff';
       ctx.font = 'bold 15px sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('🛠️ 飞船改装坞 · 大船舱自由拖放', W / 2, 24);
+      ctx.fillText(
+        `🛠️ ${state.shipConfig.icon} ${state.shipConfig.name}（${state.playerShip.hullMask.size}/38 格）`,
+        W / 2,
+        24
+      );
 
       ctx.fillStyle = '#9bb8dd';
       ctx.font = '12px sans-serif';
+      const expCost = state.playerShip.getExpandCost();
       const tip =
-        state.relocateMode
-          ? '点击已装功能舱收回背包（空位自动恢复为走廊）'
-          : state.inventory.length > 0
-          ? '拖入/点击底栏功能舱放入船体 · 同类紧贴自动 n+n 并舱！'
-          : '可直接拖动船内舱室重组 · 点击右下角「🗺️ 星图跃迁」出发';
+        state.inventory.length > 0
+          ? `拖入底栏模块装舱（同类紧贴 n+n 并舱）· 点船外 🔒 可花 ${expCost}🔩 扩建船体`
+          : `点击船外 🔒 蓝图格花 ${expCost}🔩 扩建甲板，或点右下角「🗺️ 星图跃迁」`;
       ctx.fillText(tip, W / 2, 43);
     }
 
@@ -4079,6 +4164,11 @@
       drawMiniBots(pLayout, nowSec);
       drawCrew(pLayout, nowSec);
       drawBoarders(pLayout);
+    }
+
+    // 绘制敌方红色蓄力死光预警线（置顶在船体上方，一目了然！）
+    if (state.mode === 'battle') {
+      drawChargeLockWarnings(nowSec);
     }
 
     if (state.mode === 'battle' && (state.draggingCrew || state.manualSlowMo)) {
@@ -4101,6 +4191,65 @@
     ctx.restore();
   }
 
+  // 绘制敌机 & 旗舰的「☢️ 红色蓄力死光预警线 + 倒计时环 + 目标舱红框」
+  function drawChargeLockWarnings(nowSec) {
+    const pLayout = getPlayerLayout();
+    const pulse = 0.65 + Math.sin(nowSec * 22) * 0.35;
+
+    const drawWarning = (x1, y1, ch) => {
+      if (!ch || !ch.targetCell || ch.targetCell.destroyed) return;
+      const dst = cellCenter(pLayout, ch.targetCell.x, ch.targetCell.y);
+      const ratio = Math.max(0, 1 - ch.timer / ch.maxTimer);
+
+      ctx.save();
+      // 醒目红色锁定激光线
+      ctx.strokeStyle = `rgba(255, 34, 85, ${0.45 + ratio * 0.5})`;
+      ctx.lineWidth = 1.6 + ratio * 3.0;
+      ctx.setLineDash([8, 5]);
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(dst.x, dst.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // 发射源蓄力倒计时环
+      ctx.strokeStyle = '#ff2255';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(x1, y1, 22, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
+      ctx.stroke();
+
+      ctx.fillStyle = '#ff3e7f';
+      ctx.font = 'bold 11px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`☢️ ${ch.timer.toFixed(1)}s`, x1, y1 - 26);
+
+      // 目标玩家舱室红色闪烁警报框
+      const sx = pLayout.ox + ch.targetCell.x * pLayout.tileSize;
+      const sy = pLayout.oy + ch.targetCell.y * pLayout.tileSize;
+      ctx.strokeStyle = `rgba(255, 34, 85, ${pulse})`;
+      ctx.fillStyle = `rgba(255, 34, 85, ${0.15 + ratio * 0.22})`;
+      ctx.lineWidth = 2.6;
+      ctx.fillRect(sx + 2, sy + 2, pLayout.tileSize - 4, pLayout.tileSize - 4);
+      ctx.strokeRect(sx + 2, sy + 2, pLayout.tileSize - 4, pLayout.tileSize - 4);
+      ctx.restore();
+    };
+
+    for (const u of state.swarmEnemies) {
+      if (u.hp > 0 && u.charging) {
+        drawWarning(u.x, u.y, u.charging);
+      }
+    }
+
+    if (state.enemyCharge && state.enemyShip) {
+      const eLayout = getEnemyLayout();
+      if (eLayout) {
+        const srcPt = cellCenter(eLayout, state.enemyCharge.sourceCell.x, state.enemyCharge.sourceCell.y);
+        drawWarning(srcPt.x, srcPt.y, state.enemyCharge);
+      }
+    }
+  }
+
   function drawBattleTopHUD() {
     const eShip = state.enemyShip;
     const tpl = state.enemyTemplate;
@@ -4114,7 +4263,6 @@
     const waveText = tpl && tpl.isBoss ? '👑 FINAL BOSS' : `WAVE ${state.waveIdx + 1}/${totalWaves}`;
     ctx.fillText(waveText, 10, 17);
 
-    // 友方小弟出勤数统计
     if (state.allyDrones.length > 0 || state.miniBots.length > 0) {
       ctx.fillStyle = '#ffd166';
       ctx.font = 'bold 10px sans-serif';
@@ -4174,7 +4322,6 @@
   function drawAllyDrones(nowSec) {
     for (const d of state.allyDrones) {
       ctx.save();
-      // 拾荒蜂牵引光束
       if (d.beamTimer > 0 && d.beamTarget) {
         ctx.strokeStyle = 'rgba(56, 232, 255, 0.85)';
         ctx.lineWidth = 2;
@@ -4191,7 +4338,6 @@
       ctx.shadowColor = d.color;
       ctx.shadowBlur = d.temporary ? 12 : 7;
 
-      // 朝上的可爱蜂群战机轮廓
       ctx.beginPath();
       ctx.moveTo(0, -8);
       ctx.lineTo(-7, 5);
@@ -4201,7 +4347,6 @@
       ctx.fill();
       ctx.stroke();
 
-      // 小角色标示点
       ctx.shadowBlur = 0;
       ctx.font = '9px sans-serif';
       ctx.textAlign = 'center';
@@ -4219,7 +4364,6 @@
       const by = pt.y + 8 - bob;
 
       ctx.save();
-      // 迷你小圆机底盘
       ctx.fillStyle = '#0a162a';
       ctx.strokeStyle = b.color;
       ctx.lineWidth = 1.6;
@@ -4233,7 +4377,6 @@
       ctx.textBaseline = 'middle';
       ctx.fillText(b.icon, bx, by + 0.5);
 
-      // 搬电仔头顶抱着的发光能量球！
       if (b.carryingEnergy) {
         ctx.fillStyle = '#ffd166';
         ctx.shadowColor = '#ffd166';
@@ -4256,9 +4399,9 @@
         const dst = cellCenter(pLayout, u.targetCell.x, u.targetCell.y);
         ctx.strokeStyle =
           u.type === 'kamikaze'
-            ? `rgba(255, 89, 56, ${0.35 + Math.sin(nowSec * 14) * 0.2})`
+            ? `rgba(255, 89, 56, ${0.38 + Math.sin(nowSec * 14) * 0.22})`
             : 'rgba(148, 163, 184, 0.28)';
-        ctx.lineWidth = u.type === 'kamikaze' ? 1.6 : 1.1;
+        ctx.lineWidth = u.type === 'kamikaze' ? 1.7 : 1.1;
         ctx.setLineDash([4, 4]);
         ctx.beginPath();
         ctx.moveTo(u.x, u.y);
@@ -4268,12 +4411,21 @@
       }
 
       ctx.translate(u.x, u.y);
-      const fillCol = u.flashTimer > 0 ? '#ffffff' : u.slowTimer > 0 ? '#c084fc' : u.color;
+      const fillCol =
+        u.flashTimer > 0
+          ? '#ffffff'
+          : u.stunTimer > 0
+          ? '#64748b'
+          : u.charging
+          ? '#ff2255'
+          : u.slowTimer > 0
+          ? '#c084fc'
+          : u.color;
       ctx.fillStyle = fillCol;
       ctx.strokeStyle = '#ffffff';
       ctx.lineWidth = 1.3;
       ctx.shadowColor = fillCol;
-      ctx.shadowBlur = 9;
+      ctx.shadowBlur = u.charging ? 15 : 9;
 
       if (u.type === 'scout' || u.type === 'solar_wisp') {
         ctx.beginPath();
@@ -4336,14 +4488,20 @@
 
       ctx.restore();
 
-      if (u.hp < u.maxHp || u.maxHp >= 50) {
+      if (u.hp < u.maxHp || u.maxHp >= 60) {
         const bw = u.radius * 2.1;
         const bx = u.x - bw / 2;
         const by = u.y - u.radius - 8;
         ctx.fillStyle = 'rgba(0,0,0,0.6)';
         ctx.fillRect(bx, by, bw, 3.5);
-        ctx.fillStyle = u.color;
+        ctx.fillStyle = u.charging ? '#ff2255' : u.color;
         ctx.fillRect(bx, by, bw * Math.max(0, u.hp / u.maxHp), 3.5);
+      }
+
+      if (u.stunTimer > 0) {
+        ctx.font = '12px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('💫', u.x, u.y - u.radius - 12);
       }
 
       if (state.focusSwarmId === u.id) {
@@ -4392,46 +4550,76 @@
     ctx.restore();
   }
 
+  // 动态星舰底盘：推进器自动长在当前船体最底部的尾翼下方，随着扩建从小艇演化成巨舰！
   function drawPlayerHullChassis(ship, layout, nowSec) {
     const { ox, oy, tileSize } = layout;
 
     ctx.save();
-    ctx.fillStyle = '#0f1c38';
-    ctx.strokeStyle = 'rgba(72, 200, 255, 0.55)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(ox + 2 * tileSize + 4, oy + 2);
-    ctx.lineTo(ox + 3.2 * tileSize, oy - tileSize * 0.34);
-    ctx.lineTo(ox + 4.8 * tileSize, oy - tileSize * 0.34);
-    ctx.lineTo(ox + 6 * tileSize - 4, oy + 2);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+    // 1. 船坞模式：绘制尚未扩建的远期巨舰暗淡蓝图轮廓，让玩家一眼看见成长目标！
+    if (state.mode === 'dock' && ship.blueprintMask) {
+      ctx.fillStyle = 'rgba(20, 40, 75, 0.18)';
+      ctx.strokeStyle = 'rgba(72, 130, 200, 0.14)';
+      ctx.lineWidth = 1;
+      for (const k of ship.blueprintMask) {
+        if (ship.hullMask.has(k)) continue;
+        const [bx, by] = k.split(',').map(Number);
+        ctx.fillRect(ox + bx * tileSize + 2, oy + by * tileSize + 2, tileSize - 4, tileSize - 4);
+        ctx.strokeRect(ox + bx * tileSize + 2, oy + by * tileSize + 2, tileSize - 4, tileSize - 4);
+      }
 
-    const thrusterCenters = [ox + 2 * tileSize, ox + 6 * tileSize];
-    const nozzleY = oy + 6 * tileSize;
-    const flicker = 0.8 + Math.sin(nowSec * 28) * 0.22;
-    for (const tx of thrusterCenters) {
-      ctx.fillStyle = '#1c2c4d';
-      ctx.strokeStyle = 'rgba(88, 175, 255, 0.55)';
-      ctx.lineWidth = 1.5;
-      ctx.fillRect(tx - tileSize * 0.45, nozzleY - 1, tileSize * 0.9, 6);
-      ctx.strokeRect(tx - tileSize * 0.45, nozzleY - 1, tileSize * 0.9, 6);
-
-      const flameH = tileSize * (state.warpFlash > 0 ? 0.85 : 0.42) * flicker;
-      const grad = ctx.createLinearGradient(tx, nozzleY + 5, tx, nozzleY + 5 + flameH);
-      grad.addColorStop(0, 'rgba(130, 240, 255, 0.95)');
-      grad.addColorStop(0.5, 'rgba(56, 160, 255, 0.55)');
-      grad.addColorStop(1, 'rgba(56, 160, 255, 0)');
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.moveTo(tx - tileSize * 0.34, nozzleY + 5);
-      ctx.lineTo(tx, nozzleY + 5 + flameH);
-      ctx.lineTo(tx + tileSize * 0.34, nozzleY + 5);
-      ctx.closePath();
-      ctx.fill();
+      // 相邻可扩建蓝图格：显示 🔒 价格标签，点一下立刻扩建！
+      const expSlots = ship.getExpandableSlots();
+      const cost = ship.getExpandCost();
+      const canAfford = state.scrap >= cost;
+      for (const s of expSlots) {
+        const sx = ox + s.x * tileSize + 3;
+        const sy = oy + s.y * tileSize + 3;
+        const sz = tileSize - 6;
+        ctx.save();
+        ctx.strokeStyle = canAfford ? 'rgba(66, 245, 155, 0.62)' : 'rgba(130, 160, 200, 0.28)';
+        ctx.fillStyle = canAfford ? 'rgba(66, 245, 155, 0.08)' : 'rgba(255, 255, 255, 0.03)';
+        ctx.lineWidth = canAfford ? 1.5 : 1;
+        ctx.setLineDash([4, 3]);
+        roundRect(ctx, sx, sy, sz, sz, 6);
+        ctx.fill();
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = canAfford ? '#6ef7b2' : '#647999';
+        ctx.font = 'bold 9px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`🔒${cost}`, sx + sz / 2, sy + sz / 2);
+        ctx.restore();
+      }
     }
 
+    // 2. 自动在已解锁船体的最底行下方绘制动态离子尾焰！
+    let maxRow = 0;
+    for (const c of ship.cells.values()) if (c.y > maxRow) maxRow = c.y;
+    const bottomCells = [...ship.cells.values()].filter((c) => c.y === maxRow);
+    const flicker = 0.8 + Math.sin(nowSec * 28) * 0.22;
+    const nozzleY = oy + (maxRow + 1) * tileSize;
+    for (const bc of bottomCells) {
+      if (bc.x === 3 || bc.x === 4 || bottomCells.length <= 2 || bc.x === 1 || bc.x === 2 || bc.x === 5 || bc.x === 6) {
+        const tx = ox + (bc.x + 0.5) * tileSize;
+        ctx.fillStyle = '#1c2c4d';
+        ctx.fillRect(tx - tileSize * 0.26, nozzleY - 1, tileSize * 0.52, 5);
+        const flameH = tileSize * (state.warpFlash > 0 ? 0.78 : 0.36) * flicker;
+        const grad = ctx.createLinearGradient(tx, nozzleY + 4, tx, nozzleY + 4 + flameH);
+        grad.addColorStop(0, 'rgba(130, 240, 255, 0.92)');
+        grad.addColorStop(0.55, 'rgba(56, 160, 255, 0.5)');
+        grad.addColorStop(1, 'rgba(56, 160, 255, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.moveTo(tx - tileSize * 0.22, nozzleY + 4);
+        ctx.lineTo(tx, nozzleY + 4 + flameH);
+        ctx.lineTo(tx + tileSize * 0.22, nozzleY + 4);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+
+    // 3. 已解锁底盘填充
     ctx.fillStyle = '#091224';
     for (const c of ship.cells.values()) {
       ctx.fillRect(ox + c.x * tileSize - 1, oy + c.y * tileSize - 1, tileSize + 2, tileSize + 2);
@@ -4448,7 +4636,7 @@
       { dx: 0, dy: -1, edge: 't' }
     ];
     ctx.save();
-    ctx.strokeStyle = 'rgba(90, 200, 255, 0.68)';
+    ctx.strokeStyle = state.shipConfig ? state.shipConfig.color : 'rgba(90, 200, 255, 0.72)';
     ctx.lineWidth = 2.6;
     ctx.lineCap = 'round';
     ctx.beginPath();
@@ -4486,7 +4674,7 @@
     if (!isEnemy && ship.maxShield > 0 && state.mode === 'battle') {
       const bw = 180;
       const bx = (W - bw) / 2;
-      const by = oy - 22;
+      const by = oy - 18;
       ctx.fillStyle = 'rgba(255,255,255,0.12)';
       roundRect(ctx, bx, by, bw, 8, 4);
       ctx.fill();
@@ -4521,7 +4709,7 @@
       { dx: 0, dy: -1, edge: 't' }
     ];
 
-    // 1. 自动走廊格
+    // 1. 已解锁船体内的自动走廊格
     for (const c of ship.cells.values()) {
       if (c.destroyed || c.type !== 'corridor') continue;
       const sx = ox + c.x * tileSize;
@@ -4570,7 +4758,7 @@
           ctx.restore();
         } else {
           ctx.save();
-          ctx.strokeStyle = 'rgba(56, 232, 255, 0.2)';
+          ctx.strokeStyle = 'rgba(56, 232, 255, 0.22)';
           ctx.lineWidth = 1;
           ctx.setLineDash([3, 3]);
           ctx.strokeRect(sx + 4, sy + 4, tileSize - 8, tileSize - 8);
@@ -4586,6 +4774,7 @@
       const group = ship.groupMap.get(c.key);
       const isMultiCore = c.type === 'core' && group && group.size >= 2;
       const isBeingDragged = dragIgnoreKey === c.key;
+      const isJammed = !isEnemy && isCellJammedByBoarder(c, false);
       const sx = ox + c.x * tileSize;
       const sy = oy + c.y * tileSize;
       const pad = 2;
@@ -4593,7 +4782,7 @@
       ctx.save();
       if (isBeingDragged) ctx.globalAlpha = 0.35;
 
-      ctx.fillStyle = c.flashTimer > 0 ? '#ffffff' : c.offline ? '#1f2333' : cfg.bg;
+      ctx.fillStyle = c.flashTimer > 0 ? '#ffffff' : c.offline || isJammed ? '#261829' : cfg.bg;
       ctx.fillRect(sx + pad, sy + pad, tileSize - pad * 2, tileSize - pad * 2);
 
       for (const d of dirs) {
@@ -4608,6 +4797,8 @@
 
       ctx.strokeStyle = c.offline
         ? '#55607a'
+        : isJammed
+        ? '#ff3e7f'
         : c.type === 'core'
         ? '#2dd4ff'
         : group && group.size >= 2
@@ -4714,7 +4905,7 @@
       drawHullArmorOutline(ship, layout);
     }
 
-    // 3. Group 充能进度条、2×2 大核心全息中枢 & n+n 徽章
+    // 3. Group 充能条 & 2×2 大核心
     for (const g of ship.groups) {
       const cfg = ROOM_TYPES[g.type];
       const cx = ox + (g.center.x + 0.5) * tileSize;
@@ -4782,7 +4973,6 @@
       const cx = pt.x;
       const cy = pt.y - bob;
 
-      // 🐙 墨博士战斗中伸出紫色触手给周围 4 个相邻舱室远程超频！
       if (c.templateId === 'octopus' && c.path.length === 0 && state.mode === 'battle') {
         ctx.save();
         ctx.strokeStyle = 'rgba(216, 166, 255, 0.55)';
@@ -4989,7 +5179,6 @@
         ctx.arc(p.x, p.y, curR, 0, Math.PI * 2);
         ctx.stroke();
       } else if (p.railBeam) {
-        // 🎯 电磁轨道炮全屏贯通光柱（外层霓虹 + 内核白光）
         ctx.strokeStyle = p.color;
         ctx.shadowColor = p.color;
         ctx.shadowBlur = 16;
@@ -5006,7 +5195,6 @@
         ctx.lineTo(p.x2, p.y2);
         ctx.stroke();
       } else if (p.lightning) {
-        // 🌩️ 特斯拉锯齿状高压电弧
         ctx.strokeStyle = p.color;
         ctx.shadowColor = p.color;
         ctx.shadowBlur = 10;
@@ -5043,7 +5231,7 @@
     for (const ft of state.floatingTexts) {
       ctx.save();
       ctx.globalAlpha = Math.max(0, ft.life / ft.maxLife);
-      ctx.font = 'bold 12px sans-serif';
+      ctx.font = ft.important ? 'bold 12.5px sans-serif' : 'bold 11px sans-serif';
       ctx.textAlign = 'center';
       ctx.fillStyle = ft.color;
       ctx.fillText(ft.text, ft.x, ft.y);
@@ -5062,7 +5250,7 @@
   }
 
   // ============================================================
-  // 主帧循环 (requestAnimationFrame)
+  // 主帧循环
   // ============================================================
   let lastTime = performance.now();
   let uiTick = 0;
@@ -5141,7 +5329,7 @@
   // ============================================================
   function restartGame() {
     commLogEl.innerHTML = '';
-    state = createInitialState();
+    state = createInitialState('hive');
     showTitleOverlay();
   }
 
@@ -5158,107 +5346,72 @@
 
   btnAddScrap.onclick = () => {
     if (!state) return;
-    state.scrap += 120;
-    const bonus = ['drone_bay', 'tesla', 'railgun', 'flak', 'bot_bay'];
-    const p1 = bonus[Math.floor(Math.random() * bonus.length)];
-    const p2 = bonus[Math.floor(Math.random() * bonus.length)];
-    state.inventory.push(p1, p2);
-    if (state.selectedInvIdx < 0) state.selectedInvIdx = 0;
+    state.scrap += 90;
     SFX.weld();
     updateHUD();
     if (state.mode === 'dock') renderBottomBar();
-    addCommLog(
-      '🧪 军火空投',
-      '#ffbe3b',
-      `空投 120 废料 +【${ROOM_TYPES[p1].name}】+【${ROOM_TYPES[p2].name}】！快拖进船舱并舱！`
-    );
+    addCommLog('🧪 扩建补给', '#ffbe3b', '空投 90 废料！可以直接点船外 🔒 蓝图格扩建船体或去空间站挑件！');
   };
 
-  // 一键满编「蜂群大军 + 全新武装 + 6船员 + 芯片」爽局直通车！
+  // 一键体验成型的后期蜂群扩建母舰 + Zone 3 日冕高压战
   if (btnSwarmDemo) {
     btnSwarmDemo.onclick = () => {
-      if (!state) return;
-      state.zoneIdx = 2; // 体验超帅的 Zone 3 炽焰恒星日冕！
+      commLogEl.innerHTML = '';
+      state = createInitialState('hive');
+      state.zoneIdx = 2;
       state.zoneMap = generateZoneMap(2);
       state.currentNode = state.zoneMap.layers[0][0];
-      recruitNextCrew('octopus');
-      recruitNextCrew('hamster');
-      recruitNextCrew('owl');
+      state.playerShip.expandFreeTiles(12); // 从 14 格一路扩建到 26 格！
+      recruitCrewById('octopus');
+      recruitCrewById('owl');
       grantRelic('hive_queen');
       grantRelic('arc_capacitor');
-      grantRelic('vacuum_magnet');
 
-      const layoutRooms = [
-        [2, 0, 'drone_bay'],
-        [3, 0, 'drone_bay'],
-        [4, 0, 'tesla'],
-        [5, 0, 'tesla'],
-        [1, 1, 'railgun'],
-        [5, 1, 'shield'],
-        [1, 3, 'laser'],
-        [6, 3, 'bot_bay'],
-        [5, 3, 'flak'],
-        [2, 4, 'pd'],
-        [3, 4, 'maglev'],
-        [5, 4, 'maglev'],
-        [6, 4, 'missile']
+      const rooms = [
+        [2, 1, 'drone_bay'],
+        [3, 1, 'shield'],
+        [4, 1, 'shield'],
+        [5, 1, 'tesla'],
+        [5, 3, 'tesla'],
+        [2, 3, 'bot_bay'],
+        [3, 4, 'reactor'],
+        [4, 4, 'maglev']
       ];
-      for (const [x, y, t] of layoutRooms) {
+      for (const [x, y, t] of rooms) {
         const c = state.playerShip.getCell(x, y);
         if (c && c.type === 'corridor') state.playerShip.addRoom(x, y, t);
       }
       state.playerShip.fullRepair();
-      // 给船员安排好黄金岗位
-      const positions = [
-        ['cat', 1, 2],
-        ['shiba', 2, 1],
-        ['raccoon', 6, 2],
-        ['octopus', 2, 3],
-        ['hamster', 3, 4],
-        ['owl', 1, 1]
-      ];
-      for (const [tid, gx, gy] of positions) {
-        const m = state.crew.find((c) => c.templateId === tid);
-        if (m) {
-          m.gx = gx;
-          m.gy = gy;
-          m.x = gx;
-          m.y = gy;
-          m.path = [];
-        }
-      }
-      state.overdriveCharge = 100;
+      state.overdriveCharge = 80;
       startBattleForZone(2, false);
-      addCommLog('🐝 蜂群满编体验', '#ffd166', '已为你空降【炽焰恒星日冕】满编蜂群母舰：双联蜂巢 + 双联电弧 + 磁轨炮 + 霰弹 + 6大船员 + 3传奇芯片！');
+      addCommLog('🐝 中后期体验', '#ffd166', '已切入【26格扩建蜂后号】直面 Zone 3 日冕高压战！记得集火打断敌方红色蓄力死光！');
     };
   }
 
   btnSkipBoss.onclick = () => {
-    if (!state) return;
+    commLogEl.innerHTML = '';
+    state = createInitialState('blade');
     state.zoneIdx = 3;
-    state.clues = Math.max(state.clues, 3);
-    recruitNextCrew('fox');
-    recruitNextCrew('bot');
-    recruitNextCrew('octopus');
-    grantRelic('hive_queen');
-    grantRelic('wing_breaker');
-    if (state.playerShip.getFunctionalCount() < 10) {
-      const extras = [
-        [1, 3, 'laser'],
-        [2, 0, 'drone_bay'],
-        [3, 1, 'shield'],
-        [5, 1, 'tesla'],
-        [1, 1, 'railgun'],
-        [5, 3, 'missile'],
-        [6, 3, 'missile'],
-        [2, 4, 'pd']
-      ];
-      for (const [x, y, t] of extras) {
-        const c = state.playerShip.getCell(x, y);
-        if (c && c.type === 'corridor') {
-          state.playerShip.addRoom(x, y, t);
-        }
-      }
+    state.clues = 3;
+    state.playerShip.expandFreeTiles(14);
+    recruitCrewById('bot');
+    recruitCrewById('fox');
+    grantRelic('arc_capacitor');
+    grantRelic('prism_reflector');
+
+    const extras = [
+      [3, 0, 'laser'],
+      [4, 0, 'laser'],
+      [2, 1, 'shield'],
+      [5, 1, 'shield'],
+      [2, 2, 'drone_bay'],
+      [5, 2, 'missile'],
+      [2, 3, 'bot_bay'],
+      [5, 3, 'tesla']
+    ];
+    for (const [x, y, t] of extras) {
+      const c = state.playerShip.getCell(x, y);
+      if (c && c.type === 'corridor') state.playerShip.addRoom(x, y, t);
     }
     state.playerShip.fullRepair();
     state.zoneMap = generateZoneMap(3);
@@ -5266,7 +5419,6 @@
     startBattleForZone(3, true);
   };
 
-  // 启动！
   resizeCanvas();
   restartGame();
   requestAnimationFrame(tick);
